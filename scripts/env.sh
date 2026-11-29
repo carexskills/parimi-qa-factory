@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: scripts/env.sh {up|down|status} {local|preview|int|uat|prod-sim}" >&2
+  echo "Usage: scripts/env.sh {up|down|reset|status} {local|preview|int|uat|prod-sim}" >&2
   exit 2
 }
 
@@ -14,7 +14,7 @@ case "$environment" in
   *) usage ;;
 esac
 case "$action" in
-  up|down|status) ;;
+  up|down|reset|status) ;;
   *) usage ;;
 esac
 
@@ -28,21 +28,32 @@ if [[ -f "$secrets_file" ]]; then
 fi
 compose+=(-f "$compose_file" -p "parimi-$environment")
 
+wait_for_health() {
+  local port url attempt
+  port=$(sed -n 's/^HOST_PORT=//p' "$env_file")
+  url="http://127.0.0.1:${port}/api/health"
+  for ((attempt=1; attempt<=60; attempt++)); do
+    if node -e 'fetch(process.argv[1]).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' "$url"; then
+      echo "$environment is healthy at $url"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Timed out waiting for $url" >&2
+  "${compose[@]}" logs --no-color app >&2
+  return 1
+}
+
 case "$action" in
   up)
     "${compose[@]}" up -d
-    port=$(sed -n 's/^HOST_PORT=//p' "$env_file")
-    url="http://127.0.0.1:${port}/api/health"
-    for ((attempt=1; attempt<=60; attempt++)); do
-      if node -e 'fetch(process.argv[1]).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' "$url"; then
-        echo "$environment is healthy at $url"
-        exit 0
-      fi
-      sleep 2
-    done
-    echo "Timed out waiting for $url" >&2
-    "${compose[@]}" logs --no-color app >&2
-    exit 1
+    wait_for_health
+    ;;
+  reset)
+    # Idempotent reset: fresh volume, then seed v1 (the image seeds an empty volume).
+    "${compose[@]}" down -v
+    "${compose[@]}" up -d
+    wait_for_health
     ;;
   down)
     "${compose[@]}" down

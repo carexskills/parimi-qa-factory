@@ -1,0 +1,99 @@
+name: Env check
+
+# Workflow 1 of the factory: start one environment fresh from seed v1 and prove it green.
+# Run it by hand for any environment before the pipeline trusts that environment.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to start and verify
+        required: true
+        type: choice
+        options:
+          - preview
+          - int
+          - uat
+          - prod-sim
+        default: int
+
+permissions:
+  contents: read
+
+concurrency:
+  group: env-check-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  env-check:
+    name: Start and verify ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # The app image is the public course image, tagged with the short name compose uses
+      # (Setup Guide, step 6).
+      - name: Pull and tag the ParimiPractice image
+        run: |
+          docker pull 100daysofxproject/parimipractice:1.0.0
+          docker tag 100daysofxproject/parimipractice:1.0.0 parimipractice:1.0.0
+
+      # Per-environment secrets come from the GitHub Environment, never from the repo.
+      - name: Write the environment secrets file
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PARIMIPRACTICE_TOTP_SECRET: ${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}
+        run: |
+          {
+            printf 'JWT_SECRET=%s\n' "$JWT_SECRET"
+            printf 'PARIMIPRACTICE_TOTP_SECRET=%s\n' "$PARIMIPRACTICE_TOTP_SECRET"
+          } > "environments/${{ inputs.environment }}.secrets.env"
+
+      # Idempotent reset: fresh volume, then the image seeds it with seed v1.
+      - name: Start the environment (fresh volume, seed v1)
+        run: bash scripts/env.sh reset "${{ inputs.environment }}"
+
+      # The config defaults to port 8096; the workflow always sets BASE_URL from the env file.
+      - name: Set BASE_URL from the env file
+        run: |
+          port=$(sed -n 's/^HOST_PORT=//p' "environments/${{ inputs.environment }}.env")
+          echo "BASE_URL=http://127.0.0.1:${port}" >> "$GITHUB_ENV"
+
+      - name: Seed check
+        run: npx playwright test tests/seed.spec.ts
+
+      - name: Smoke tests (preview, int, uat)
+        if: inputs.environment != 'prod-sim'
+        run: npm run test:smoke
+
+      - name: Read-only smoke tests (prod-sim never writes)
+        if: inputs.environment == 'prod-sim'
+        run: npm run test:readonly
+
+      - name: Stop the environment
+        if: always()
+        run: bash scripts/env.sh down "${{ inputs.environment }}"
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: env-check-${{ inputs.environment }}-${{ github.run_id }}
+          path: |
+            reports/
+            test-results/
+          retention-days: 14
