@@ -14,6 +14,8 @@ export class SignInPage {
     for (const [index, digit] of [...code].entries()) {
       await this.page.getByRole('textbox', { name: `Digit ${index + 1} of 6` }).fill(digit);
     }
-    await this.page.waitForURL(/#\/patient\/home$/);
+    // SPA hash route: waitForURL's lifecycle wait races the hash change and can
+    // hang until timeout. Poll the URL instead; the fixture asserts it too.
+    await expect(this.page).toHaveURL(/#\/patient\/home$/, { timeout: 15_000 });
   }
 }
