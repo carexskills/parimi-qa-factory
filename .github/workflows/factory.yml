@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${{ github.event.inputs.ticket }}" ]; then
-            node scripts/jira-intake.cjs --ticket "${{ github.event.inputs.ticket }}"
+            node scripts/jira-intake.cjs poll --ticket "${{ github.event.inputs.ticket }}"
           else
             node scripts/jira-intake.cjs poll
           fi
