@@ -57,8 +57,20 @@ comment on Jira. Nothing is deployed anywhere.
 | `JIRA_API_TOKEN_WRITE` | repo secret | intake claim, report write-back, drift comment |
 | `JWT_SECRET`, `PARIMIPRACTICE_TOTP_SECRET` | GitHub Environment secrets (preview, int, uat, prod-sim; different per env) | written to `environments/<env>.secrets.env` at run time, which `scripts/env.sh` reads |
 
-The Jira user behind the API tokens is a dedicated automation user limited to
-project PP (no site admin), so the tokens can never touch another space.
+The API tokens are scoped Atlassian tokens (created at
+id.atlassian.com/manage-profile -> Security -> API tokens -> "Create API token
+with scopes") with `read:jira-work` and `read:jira-work` + `write:jira-work`.
+Scoped tokens only work through the Atlassian gateway, so `JIRA_BASE_URL` must
+be `https://api.atlassian.com/ex/jira/<cloudId>` (find the cloud id at
+`https://<site>.atlassian.net/_edge/tenant_info`). Calling the site URL
+(`https://<site>.atlassian.net/rest/api/3/...`) with a scoped token fails with
+404 "issue does not exist". The course tokens expire on Nov 29, 2027; rotate by
+creating a new token and updating the repo secret.
+
+In this course the tokens belong to the site admin account for simplicity. In
+production, use a dedicated automation user limited to the one Jira project
+(no site admin), so the tokens can never touch another space.
+
 The nightly drift check uses ephemeral random secrets; both volumes are
 disposable.
 
