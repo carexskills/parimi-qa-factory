@@ -54,7 +54,9 @@ export const test = base.extend<PatientFixtures>({
     }
 
     await signInPage.enterOneTimeCode(message.code);
-    await expect(page).toHaveURL(/#\/patient\/home$/);
+    // OTP verification is deliberately slow sometimes (course app); the default
+    // 5s expect timeout is not enough. The page object polls too.
+    await expect(page).toHaveURL(/#\/patient\/home$/, { timeout: 20_000 });
     await use();
   },
   bookingPage: async ({ page }, use) => {
