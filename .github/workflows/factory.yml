@@ -1,0 +1,425 @@
+# The unattended QA factory: Jira intake -> agent loop -> gates -> env ladder -> report.
+# Triggers: schedule poll every 30 minutes (default branch only) and manual dispatch.
+# One ticket per run; the agent-running label stops double-picks and expires after 2 hours.
+name: factory
+
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: 'Jira issue key (for example PP-6). Empty picks the oldest Ready for testing ticket.'
+        required: false
+        type: string
+      reset:
+        description: 'Wipe the UAT data volume before the UAT stage (the only way UAT is wiped)'
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: '*/30 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-${{ github.event.inputs.ticket || 'poll' }}
+  cancel-in-progress: false
+
+env:
+  CODEX_VERSION: '0.172.0'
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  # Stage 1: pick and claim a ticket. Plain code, no AI, Jira tokens only here.
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      found: ${{ steps.pick.outputs.found }}
+      ticket: ${{ steps.pick.outputs.ticket }}
+      target_env: ${{ steps.pick.outputs.env }}
+      branch: ${{ steps.pick.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick a ticket (read token)
+        id: pick
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN_READ: ${{ secrets.JIRA_API_TOKEN_READ }}
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.ticket }}" ]; then
+            node scripts/jira-intake.cjs --ticket "${{ github.event.inputs.ticket }}"
+          else
+            node scripts/jira-intake.cjs poll
+          fi
+          TICKET=$(grep '^ticket=' "$GITHUB_OUTPUT" | cut -d= -f2 || true)
+          if [ -n "$TICKET" ]; then
+            echo "branch=factory/$(echo "$TICKET" | tr 'A-Z' 'a-z')" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Claim the ticket (write token)
+        if: steps.pick.outputs.found == 'true'
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
+        run: node scripts/jira-intake.cjs claim "${{ steps.pick.outputs.ticket }}" --run-url "$RUN_URL"
+      - name: Hand the requirements file to the agent job
+        if: steps.pick.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: intake
+          path: requirements/
+          retention-days: 14
+
+  # Stage 2 (preview): cheapest possible gate. Smoke tests prove the image and
+  # the repo's existing suite are healthy before any AI token is spent.
+  preview:
+    needs: intake
+    if: needs.intake.outputs.found == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/preview.secrets.env
+          chmod 600 environments/preview.secrets.env
+      - name: Start preview
+        run: bash scripts/env.sh up preview
+      - name: Smoke tests
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/preview.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --grep @smoke --workers=2
+      - name: Stop preview
+        if: always()
+        run: bash scripts/env.sh down preview
+
+  # Stage 3 (int by default): the agent loop. OPENAI_API_KEY exists only in this
+  # job; Jira tokens never enter it. Agents work on a branch, never main.
+  agent:
+    needs: [intake, preview]
+    if: needs.intake.outputs.found == 'true' && needs.preview.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ needs.intake.outputs.target_env }}
+    permissions:
+      contents: write
+    outputs:
+      status: ${{ steps.loop.outputs.status }}
+      app_defect: ${{ steps.loop.outputs.app_defect }}
+      defect_brids: ${{ steps.loop.outputs.defect_brids }}
+      healed_files: ${{ steps.loop.outputs.healed_files }}
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create the ticket branch
+        run: |
+          git config user.name "QA Factory Agent"
+          git config user.email "skillsinaction+qa-agent@mail.instinct.com"
+          git checkout -B "${{ needs.intake.outputs.branch }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm install -g "@openai/codex@${CODEX_VERSION}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: intake
+          path: requirements/
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > "environments/${{ needs.intake.outputs.target_env }}.secrets.env"
+          chmod 600 "environments/${{ needs.intake.outputs.target_env }}.secrets.env"
+      - name: Start the target environment
+        run: bash scripts/env.sh up "${{ needs.intake.outputs.target_env }}"
+      - name: Export BASE_URL from the env file
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' "environments/${{ needs.intake.outputs.target_env }}.env")
+          echo "BASE_URL=http://127.0.0.1:${PORT}" >> "$GITHUB_ENV"
+      - name: Repo self-check
+        run: npm run verify:agents
+      - name: Planner (read-only)
+        timeout-minutes: 12
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          TICKET="${{ needs.intake.outputs.ticket }}"
+          PLAN="specs/plans/$(echo "$TICKET" | tr 'A-Z' 'a-z')-plan.md"
+          sed -e "s/__TICKET__/$TICKET/g" -e "s|__PLAN__|$PLAN|g" .codex/prompts/planner.md > "$RUNNER_TEMP/planner.md"
+          codex exec --trust --ephemeral --skip-git-repo-check -s read-only \
+            -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
+            -c model_reasoning_effort='"low"' \
+            -o "$RUNNER_TEMP/planner-last.md" \
+            "$(cat "$RUNNER_TEMP/planner.md")"
+          if [ ! -f "$PLAN" ]; then
+            NEWEST=$(ls -t specs/plans/*.md 2>/dev/null | head -1 || true)
+            if [ -n "$NEWEST" ]; then mv "$NEWEST" "$PLAN"; else cp "$RUNNER_TEMP/planner-last.md" "$PLAN"; fi
+          fi
+          test -s "$PLAN"
+      - name: Commit intake and plan
+        run: |
+          git add requirements/ specs/plans/
+          git commit -m "${{ needs.intake.outputs.ticket }}: requirements and test plan"
+      - name: Generator (workspace-write)
+        timeout-minutes: 25
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          TICKET="${{ needs.intake.outputs.ticket }}"
+          PLAN="specs/plans/$(echo "$TICKET" | tr 'A-Z' 'a-z')-plan.md"
+          sed -e "s/__TICKET__/$TICKET/g" -e "s|__PLAN__|$PLAN|g" .codex/prompts/generator.md > "$RUNNER_TEMP/generator.md"
+          codex exec --trust --ephemeral --skip-git-repo-check -s workspace-write \
+            -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
+            -c model_reasoning_effort='"low"' \
+            "$(cat "$RUNNER_TEMP/generator.md")"
+      - name: Commit generated tests
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: generated tests"
+      - name: Static gates
+        run: |
+          npm run verify
+          npm run phi:scan
+          npm run trace
+      - name: Flaky check (new tests pass 3 times in a row)
+        run: node scripts/flaky-check.cjs
+      - name: Test loop with healer (max 3 rounds)
+        id: loop
+        timeout-minutes: 30
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -uo pipefail
+          RESULTS="$RUNNER_TEMP/results.json"
+          CLASS="$RUNNER_TEMP/class.json"
+          STATUS=green
+          APP_DEFECT=false
+          DEFECT_BRIDS='[]'
+          ROUNDS=0
+          while true; do
+            if PLAYWRIGHT_JSON_REPORT="$RESULTS" npx playwright test --workers=2; then
+              break
+            fi
+            node scripts/classify-run.cjs "$RESULTS" > "$CLASS" || true
+            if [ "$(jq -r .appDefect "$CLASS")" = "true" ]; then
+              APP_DEFECT=true
+              DEFECT_BRIDS=$(jq -c .defectBrIds "$CLASS")
+              STATUS=app-defect
+              break
+            fi
+            ROUNDS=$((ROUNDS + 1))
+            if [ "$ROUNDS" -gt 3 ]; then
+              STATUS=failed
+              break
+            fi
+            echo "Healer round $ROUNDS of 3"
+            sed -e "s/__TICKET__/${{ needs.intake.outputs.ticket }}/g" .codex/prompts/healer.md > "$RUNNER_TEMP/healer.md"
+            if ! codex exec --trust --ephemeral --skip-git-repo-check -s workspace-write \
+                -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
+                -c model_reasoning_effort='"low"' \
+                "$(cat "$RUNNER_TEMP/healer.md")"; then
+              STATUS=failed
+              break
+            fi
+            if ! npm run verify:agents; then
+              echo "Healer diff guard rejected the edits"
+              git checkout -- tests/
+              STATUS=failed
+              break
+            fi
+            git add tests/
+            git commit -m "heal: round $ROUNDS"
+          done
+          if [ "$STATUS" = green ] && [ "$ROUNDS" -gt 0 ]; then STATUS=healed-green; fi
+          HEALED_FILES=$(git diff --name-only HEAD~"$ROUNDS" -- tests/ 2>/dev/null | paste -sd, - || true)
+          {
+            echo "status=$STATUS"
+            echo "app_defect=$APP_DEFECT"
+            echo "defect_brids=$DEFECT_BRIDS"
+            echo "healed_files=$HEALED_FILES"
+          } >> "$GITHUB_OUTPUT"
+          [ "$STATUS" = green ] || [ "$STATUS" = healed-green ] || [ "$STATUS" = app-defect ]
+      - name: Push the branch
+        id: push
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: remaining artifacts"
+          git push -u origin "${{ needs.intake.outputs.branch }}"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - name: Upload run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evidence
+          path: |
+            reports/
+            test-results/
+            specs/plans/
+          retention-days: 14
+      - name: Stop the target environment
+        if: always()
+        run: bash scripts/env.sh down "${{ needs.intake.outputs.target_env }}"
+
+  # Stage 4 (uat): full suite, runs automatically. Real teams add a human
+  # approval gate here (a required reviewer on the uat GitHub Environment);
+  # the lesson documents it as an optional setting.
+  uat:
+    needs: [intake, agent]
+    if: needs.intake.outputs.found == 'true' && needs.agent.result == 'success' && needs.agent.outputs.status != 'app-defect'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: uat
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.intake.outputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/uat.secrets.env
+          chmod 600 environments/uat.secrets.env
+      - name: Start uat (reset only when dispatch asked for it)
+        run: |
+          if [ "${{ github.event.inputs.reset }}" = "true" ]; then
+            bash scripts/env.sh reset uat
+          else
+            bash scripts/env.sh up uat
+          fi
+      - name: Full suite on uat
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/uat.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --workers=2
+      - name: Stop uat
+        if: always()
+        run: bash scripts/env.sh down uat
+
+  # Stage 5 (prod-sim): read-only tests only; tests never write here.
+  prod-sim:
+    needs: [intake, uat]
+    if: needs.intake.outputs.found == 'true' && needs.uat.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: prod-sim
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.intake.outputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/prod-sim.secrets.env
+          chmod 600 environments/prod-sim.secrets.env
+      - name: Start prod-sim
+        run: bash scripts/env.sh up prod-sim
+      - name: Read-only tests
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/prod-sim.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --grep @readonly --workers=2
+      - name: Stop prod-sim
+        if: always()
+        run: bash scripts/env.sh down prod-sim
+
+  # Stage 6: report. PR with the healed-tests list, Jira comment + labels, and
+  # a Bug ticket when a BR-ID assertion failed (app defect, never healed).
+  report:
+    needs: [intake, agent, uat, prod-sim]
+    if: always() && needs.intake.outputs.found == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TICKET: ${{ needs.intake.outputs.ticket }}
+      BRANCH: ${{ needs.intake.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report pass
+        if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result == 'success'
+        run: |
+          set -euo pipefail
+          HEALED="${{ needs.agent.outputs.healed_files }}"
+          BODY="$RUNNER_TEMP/pass.md"
+          {
+            echo "Factory run green for $TICKET."
+            echo
+            echo "Agent status: ${{ needs.agent.outputs.status }}."
+            if [ -n "$HEALED" ]; then
+              echo "Healed tests (human review needed): $HEALED."
+            fi
+            echo "Ladder: preview smoke -> int agent + full -> uat full -> prod-sim readonly."
+            echo "Run: $RUN_URL"
+          } > "$BODY"
+          gh pr create --base main --head "$BRANCH" \
+            --title "factory: $TICKET" \
+            --body-file "$BODY" || echo "PR already exists"
+          node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
+          node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running
+      - name: Report app defect
+        if: needs.agent.outputs.status == 'app-defect'
+        run: |
+          set -euo pipefail
+          BODY="$RUNNER_TEMP/defect.md"
+          {
+            echo "A BR-ID assertion failed, which means the app broke a business rule; tests were not healed."
+            echo
+            echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
+            echo "Environment: int (Docker image 100daysofxproject/parimipractice:1.0.0)."
+            echo "Run: $RUN_URL"
+            echo "Expected vs actual: see the Playwright report artifact of the run."
+          } > "$BODY"
+          node scripts/jira-writeback.cjs defect "$TICKET" \
+            --title "Factory found app defect on $TICKET (${{ needs.agent.outputs.defect_brids }})" \
+            --body-file "$BODY"
+          node scripts/jira-writeback.cjs label "$TICKET" --add agent-failed --remove agent-running
+      - name: Report test failure
+        if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result != 'success'
+        run: |
+          set -euo pipefail
+          BODY="$RUNNER_TEMP/fail.md"
+          {
+            echo "Factory run failed for $TICKET."
+            echo
+            echo "Agent status: ${{ needs.agent.outputs.status }}."
+            echo "Stage results: agent=${{ needs.agent.result }}, uat=${{ needs.uat.result }}, prod-sim=${{ needs.prod-sim.result }}."
+            echo "Run: $RUN_URL"
+          } > "$BODY"
+          node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
+          node scripts/jira-writeback.cjs label "$TICKET" --add agent-failed --remove agent-running
