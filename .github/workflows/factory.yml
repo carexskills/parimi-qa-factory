@@ -137,6 +137,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm install -g "@openai/codex@${CODEX_VERSION}"
+      - name: Authenticate codex
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: printenv OPENAI_API_KEY | codex login --with-api-key
       - uses: actions/download-artifact@v4
         with:
           name: intake
