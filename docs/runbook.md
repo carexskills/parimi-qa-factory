@@ -10,6 +10,8 @@ How the unattended QA factory runs, and what to do when it doesn't.
 | `env-check.yml` | manual dispatch | Starts one environment and runs its smoke seed test |
 | `nightly-drift.yml` | nightly + manual dispatch | Compares uat vs prod-sim runtimes (`scripts/drift-check.cjs`) |
 | `keepalive.yml` | weekly | Re-enables `factory.yml` (GitHub disables schedules in public repos after 60 days idle) |
+| `release.yml` | every 15 min (schedule) + manual dispatch | Polls the app source repo; on a new commit builds (or pins) ONE image tagged `sha-<commit>`, pushes to GHCR, triggers `promote.yml`. See `docs/promotion.md` |
+| `promote.yml` | dispatch from `release.yml` + manual dispatch | Deploys one immutable digest preview -> int -> uat -> prod-sim with tests per stage; halts on failure. See `docs/promotion.md` |
 
 ## One factory run, stage by stage
 
