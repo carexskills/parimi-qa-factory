@@ -191,6 +191,10 @@ jobs:
             -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
             -c model_reasoning_effort='"low"' \
             "$(cat "$RUNNER_TEMP/generator.md")"
+      - name: Commit generated tests
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: generated tests"
       - name: Static gates
         run: |
           npm run verify
@@ -258,7 +262,7 @@ jobs:
         id: push
         run: |
           git add -A
-          git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: generated tests"
+          git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: remaining artifacts"
           git push -u origin "${{ needs.intake.outputs.branch }}"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       - name: Upload run evidence
