@@ -1,0 +1,21 @@
+# Weekly keepalive: GitHub disables scheduled workflows in public repos after
+# 60 days without activity, so re-enable the factory workflow through the API.
+name: keepalive
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  re-enable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Re-enable the factory workflow
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/factory.yml/enable"

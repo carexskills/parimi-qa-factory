@@ -1,0 +1,65 @@
+# Nightly drift check: start uat and prod-sim side by side on one runner and
+# compare the app's runtime shape (scripts/drift-check.cjs). Secrets are
+# ephemeral: random per run, never stored, because both volumes are disposable.
+name: nightly-drift
+
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Write ephemeral secrets for both environments
+        run: |
+          for env_name in uat prod-sim; do
+            printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+              "$(openssl rand -hex 32)" \
+              "$(openssl rand -base64 20 | tr -dc 'A-Z2-7' | head -c 32)" \
+              > "environments/${env_name}.secrets.env"
+            chmod 600 "environments/${env_name}.secrets.env"
+          done
+      - name: Seed credentials for the drift check (demo accounts from seed v1)
+        run: |
+          printf 'ADMIN_EMAIL=admin@parimipractice.test\nADMIN_PASSWORD=Admin@123\n' > .env
+          chmod 600 .env
+      - name: Start uat and prod-sim
+        run: |
+          bash scripts/env.sh up uat
+          bash scripts/env.sh up prod-sim
+      - name: Compare runtimes
+        id: drift
+        run: npm run drift | tee "$RUNNER_TEMP/drift.txt"
+      - name: Comment on Jira when the app drifted
+        if: failure() && vars.DRIFT_COMMENT_TICKET != ''
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
+        run: |
+          {
+            echo "Nightly drift check found differences between uat and prod-sim:"
+            echo
+            cat "$RUNNER_TEMP/drift.txt"
+            echo
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > "$RUNNER_TEMP/drift-comment.md"
+          node scripts/jira-writeback.cjs comment "${{ vars.DRIFT_COMMENT_TICKET }}" \
+            --body-file "$RUNNER_TEMP/drift-comment.md"
+      - name: Stop both environments
+        if: always()
+        run: |
+          bash scripts/env.sh down uat
+          bash scripts/env.sh down prod-sim
