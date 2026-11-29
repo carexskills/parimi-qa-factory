@@ -141,12 +141,6 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: printenv OPENAI_API_KEY | codex login --with-api-key
-      - name: DIAG list codex-capable models (temporary)
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: |
-          curl -s https://api.openai.com/v1/models -H "Authorization: Bearer $OPENAI_API_KEY" \
-            | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log((j.data||[]).map(m=>m.id).filter(id=>/codex|gpt-5|o3|o4/.test(id)).sort().join("\n")||d.slice(0,300))}catch(e){console.log(d.slice(0,300))}})'
       - uses: actions/download-artifact@v4
         with:
           name: intake

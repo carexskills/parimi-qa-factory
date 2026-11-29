@@ -63,6 +63,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Write environment secrets
         run: |
           printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
@@ -94,6 +96,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Write environment secrets
         run: |
           printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
@@ -125,6 +129,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Write environment secrets
         run: |
           printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
@@ -156,6 +162,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Write environment secrets
         run: |
           printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
