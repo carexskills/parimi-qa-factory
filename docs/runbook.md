@@ -51,7 +51,7 @@ comment on Jira. Nothing is deployed anywhere.
 
 | Secret | Scope | Used by |
 |---|---|---|
-| `OPENAI_API_KEY` | repo secret | codex steps of the agent job only |
+| `OPENAI_API_KEY` | repo secret | codex steps of the agent job only. Note: codex 0.172 does NOT attach this env var by itself (requests fail 401 "Missing bearer"); the agent job runs `printenv OPENAI_API_KEY \| codex login --with-api-key` first. The model comes from the `CODEX_MODEL` repo variable |
 | `JIRA_BASE_URL`, `JIRA_EMAIL` | repo secrets | intake and report jobs only |
 | `JIRA_API_TOKEN_READ` | repo secret | intake poll/pick |
 | `JIRA_API_TOKEN_WRITE` | repo secret | intake claim, report write-back, drift comment |
