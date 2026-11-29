@@ -1,0 +1,193 @@
+name: promote
+
+# SDLC promotion: one immutable image digest travels preview -> int -> uat ->
+# prod-sim, with the QA tests (input qa_ref, so a ticket branch promotes
+# alongside the image) run at each stage. A failed stage halts promotion;
+# later environments never see the build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Image reference to promote (repo:tag or repo@digest)'
+        required: true
+        type: string
+      qa_ref:
+        description: 'QA repo ref (branch/sha/tag) whose tests promote alongside'
+        required: false
+        default: 'main'
+        type: string
+  repository_dispatch:
+    types: [app-release]
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  IMAGE: ${{ github.event.client_payload.image || inputs.image }}
+  QA_REF: ${{ github.event.client_payload.qa_ref || inputs.qa_ref || 'main' }}
+
+jobs:
+  resolve:
+    # Build-once means deploy-by-digest: resolve the input tag to one immutable
+    # digest here; every stage below deploys exactly that digest.
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.pin.outputs.digest }}
+    steps:
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Pin the digest
+        id: pin
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE" || { echo 'no image given' >&2; exit 2; }
+          REPO_PART="${IMAGE%%[:@]*}"
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+          echo "Promoting $IMAGE as $REPO_PART@$DIGEST"
+          echo "digest=$REPO_PART@$DIGEST" >> "$GITHUB_OUTPUT"
+
+  preview:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: preview
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QA_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/preview.secrets.env
+          chmod 600 environments/preview.secrets.env
+      - name: Deploy the pinned digest to preview
+        run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up preview
+      - name: Smoke tests
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/preview.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --grep @smoke --workers=2
+      - name: Stop preview
+        if: always()
+        run: bash scripts/env.sh down preview
+
+  int:
+    needs: [resolve, preview]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: int
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QA_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/int.secrets.env
+          chmod 600 environments/int.secrets.env
+      - name: Deploy the pinned digest to int
+        run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up int
+      - name: Smoke tests
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/int.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --grep @smoke --workers=2
+      - name: Stop int
+        if: always()
+        run: bash scripts/env.sh down int
+
+  uat:
+    needs: [resolve, int]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: uat
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QA_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/uat.secrets.env
+          chmod 600 environments/uat.secrets.env
+      - name: Deploy the pinned digest to uat
+        run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up uat
+      - name: Full suite on uat
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/uat.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --workers=2
+      - name: Stop uat
+        if: always()
+        run: bash scripts/env.sh down uat
+
+  prod-sim:
+    needs: [resolve, uat]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: prod-sim
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QA_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Write environment secrets
+        run: |
+          printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' \
+            "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" \
+            > environments/prod-sim.secrets.env
+          chmod 600 environments/prod-sim.secrets.env
+      - name: Deploy the pinned digest to prod-sim
+        run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up prod-sim
+      - name: Read-only tests
+        run: |
+          PORT=$(sed -n 's/^HOST_PORT=//p' environments/prod-sim.env)
+          BASE_URL="http://127.0.0.1:${PORT}" npx playwright test --grep @readonly --workers=2
+      - name: Stop prod-sim
+        if: always()
+        run: bash scripts/env.sh down prod-sim
+
+  summary:
+    needs: [resolve, preview, int, uat, prod-sim]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promotion record
+        run: |
+          {
+            echo "## Promotion of \`${{ needs.resolve.outputs.digest }}\`"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| preview | ${{ needs.preview.result }} |"
+            echo "| int | ${{ needs.int.result }} |"
+            echo "| uat | ${{ needs.uat.result }} |"
+            echo "| prod-sim | ${{ needs['prod-sim'].result }} |"
+            echo ""
+            echo "QA tests from ref \`${QA_REF}\`. A skipped stage means an earlier stage failed and promotion halted."
+          } >> "$GITHUB_STEP_SUMMARY"

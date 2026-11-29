@@ -1,6 +1,6 @@
 services:
   app:
-    image: 100daysofxproject/parimipractice:1.0.0
+    image: ${APP_IMAGE:-100daysofxproject/parimipractice:1.0.0}
     ports:
       - "${HOST_PORT}:8787"
     environment:
