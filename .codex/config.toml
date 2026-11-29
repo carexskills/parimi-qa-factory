@@ -11,3 +11,13 @@ command = "npx"
 args = ["-y", "@playwright/mcp@latest", "--isolated", "--browser", "chromium"]
 default_tools_approval_mode = "approve"
 env_vars = ["DISPLAY", "PLAYWRIGHT_BROWSERS_PATH"]
+
+# The Playwright test runner, connected through MCP. The agents in .codex/agents/
+# call its tools (planner_save_plan, generator_write_test, test_run, ...). Codex
+# only reads MCP servers from the parent session config, so it lives here.
+# Headless so the same config works on a CI runner without a display.
+[mcp_servers.playwright-test]
+command = "npx"
+args = ["playwright", "run-test-mcp-server", "--headless"]
+default_tools_approval_mode = "approve"
+env_vars = ["DISPLAY", "PLAYWRIGHT_BROWSERS_PATH", "BASE_URL"]
