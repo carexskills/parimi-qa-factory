@@ -1,6 +1,6 @@
 # Environments
 
-All environments use `parimipractice:1.0.0` and the same `environments/compose.yml` service definition. Each has an independent Compose project and named data volume. The env files contain configuration only; they contain no credentials or tokens.
+All environments use the released course image (`100daysofxproject/parimipractice:1.0.0` by default) and the same `environments/compose.yml` service definition. The image comes from the `APP_IMAGE` variable: export `APP_IMAGE=<repo>@<digest>` (or `<repo>:<tag>`) before `scripts/env.sh up <env>` to run a specific build - this is how `promote.yml` deploys the exact same digest to every environment (see `docs/promotion.md`). Each has an independent Compose project and named data volume. The env files contain configuration only; they contain no credentials or tokens.
 
 | Environment | Port | Settings | Data volume | Lifecycle |
 | --- | ---: | --- | --- | --- |
