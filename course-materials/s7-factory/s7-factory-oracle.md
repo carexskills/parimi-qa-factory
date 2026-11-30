@@ -1982,9 +1982,9 @@ jobs:
 
 Check 13: Actions -> env-check -> Run workflow for `local`. Green in about a minute.
 
-## Part 14 - .github/workflows/nightly-drift.yml: the sweeper
+## Part 14 - .github/workflows/nightly-drift.yml: the drift check
 
-CREATE .github/workflows/nightly-drift.yml - runs drift-check on a schedule and sweeps stale agent-running locks (a run that died before reporting never locks a ticket past 2 hours):
+CREATE .github/workflows/nightly-drift.yml - runs drift-check on a schedule (stale agent-running locks are reclaimed by scripts/jira-intake.cjs on the scheduled poll, not here):
 
 `.github/workflows/nightly-drift.yml` - full contents:
 
@@ -2056,7 +2056,7 @@ jobs:
           bash scripts/env.sh down prod-sim
 ```
 
-Check 14: dispatch it manually once (workflow_dispatch). The drift table is in the log; any stale lock is reclaimed with a comment.
+Check 14: dispatch it manually once (workflow_dispatch). The drift table is in the log.
 
 ## Part 15 - .github/workflows/keepalive.yml: keep the schedules alive
 

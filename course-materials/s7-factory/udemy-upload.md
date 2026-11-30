@@ -100,7 +100,7 @@ docs/jira-api-tokens.md. **Script/slides:** s7-l4-reports.md.
 
 An unattended factory can spend money and hold state while nobody watches,
 so every run is bounded. One ticket per run, a concurrency group that
-cancels duplicates, a Jira label as the lock, a two-hour stale-lock sweep,
+queues duplicates, a Jira label as the lock, a two-hour lock expiry,
 and a model budget per run.
 
 You also see the correct shape of a money failure: when the provider
@@ -109,7 +109,7 @@ loud at the first agent with the reason in the log and the ticket intact.
 
 Your turn, solution: your four-sentence file naming each bound and the
 failure it prevents. Common mistake: treating a crashed run's lock as an
-incident instead of letting the sweeper expire it.
+incident instead of letting the two-hour expiry release it.
 
 **Resources:** .github/workflows/factory.yml, nightly-drift.yml,
 keepalive.yml; docs/codex-in-ci.md. **Script/slides:** s7-l5-scale.md.

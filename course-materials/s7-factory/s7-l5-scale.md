@@ -6,24 +6,23 @@
 
 **Slide 2 — The rule (only theory slide).** An unattended factory is a
 machine that can spend money and hold state while nobody watches. So every
-run is bounded: one ticket per run, a concurrency group that cancels
-duplicates, a 2-hour stale lock, a model budget per run, and a nightly
-sweeper that expires abandoned locks. [Diagram: ticket -> lock -> bounded
-run -> release/sweep.]
+run is bounded: one ticket per run, a concurrency group that queues
+duplicates behind the running one, a 2-hour lock expiry, and a model budget
+per run. [Diagram: ticket -> lock -> bounded run -> release / expiry.]
 
 **Slide 3 — Close.** Learner task + next lesson.
 
 ## Video plan
 
-- Opening: the nightly-drift sweep log expiring a stale lock (finished
-  product).
+- Opening: the intake log of a scheduled poll reclaiming a ticket whose lock
+  expired (finished product).
 - Short; no long waits. Optional pause while keepalive runs (~10s).
 
 ## Script
 
-[SCREEN: nightly sweep log line clearing a lock older than 2h.]
-"Last night, while nobody worked, this job found a lock an abandoned run
-left behind and cleared it. [HIGHLIGHT: the log line with the ticket ID.]
+[SCREEN: intake log line reclaiming a ticket whose lock is older than 2h.]
+"While nobody worked, the scheduled poll found a lock an abandoned run
+left behind and took the ticket back. [HIGHLIGHT: the log line with the ticket ID.]
 Unattended does not mean unbounded. Today: every bound in this factory and
 the failure each one prevents."
 
@@ -38,9 +37,9 @@ CLI skips any ticket already carrying it. Predict the failure without it."
 [PAUSE 5s.] "Two factory runs test the same ticket, both open PRs, both
 comment - and nobody can tell which result is real."
 
-[SCREEN: the stale-sweep step in nightly-drift.yml.]
+[SCREEN: scripts/jira-intake.cjs, the expired-lock check (LOCK_MS).]
 "Third bound: locks expire. A crashed run never holds a ticket past two
-hours. The sweeper re-queues the ticket for the next poll. [HIGHLIGHT: the
+hours. The next scheduled poll reclaims the ticket. [HIGHLIGHT: the
 2-hour comparison.] Crash recovery is a schedule, not an incident."
 
 [SCREEN: docs/codex-in-ci.md, the budget section.]
@@ -71,7 +70,7 @@ sentence each naming the failure it prevents. Deliverable:
 ## Resources
 
 - .github/workflows/factory.yml (concurrency, timeouts)
-- .github/workflows/nightly-drift.yml (stale sweep, drift PR)
+- .github/workflows/nightly-drift.yml (drift check only)
 - .github/workflows/keepalive.yml
 - docs/codex-in-ci.md (model whitelist, budgets, quota failure run
   46315373074)

@@ -650,10 +650,10 @@ tests against its HOST_PORT, and always tear it down (if: always()).
 Check 13: Actions -> Env check -> Run workflow for `local`. Green in
 about a minute.
 
-## Part 14 - .github/workflows/nightly-drift.yml: the sweeper
+## Part 14 - .github/workflows/nightly-drift.yml: the drift check
 
 What Codex should produce: nightly-drift.yml - the nightly uat/prod-sim
-comparison with disposable secrets, plus the stale-lock sweeper.
+comparison with disposable secrets.
 
 Paste into Codex:
 
@@ -669,16 +669,12 @@ contents: read.
 Job: check out, Node 22, npm ci, generate one-time random values for
 JWT_SECRET and PARIMIPRACTICE_TOTP_SECRET into the uat and prod-sim
 secrets files, start both environments with scripts/env.sh, run
-scripts/drift-check.cjs, always tear both down. Then the sweep: find
-tickets whose agent-running lock label is older than 2 hours (measured
-from the "Factory run started" comment), reclaim each by removing the
-label and posting a comment that the lock expired - use
-scripts/jira-writeback.cjs with the WRITE token.
+scripts/drift-check.cjs, always tear both down.
 ```
 
 
 Check 14: dispatch it manually once (workflow_dispatch). The drift table
-is in the log; any stale lock is reclaimed with a comment.
+is in the log.
 
 ## Part 15 - .github/workflows/keepalive.yml: keep the schedules alive
 
