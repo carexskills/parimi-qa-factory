@@ -119,6 +119,20 @@ factory itself uses, lesson 7.3):
 codex exec --trust --ephemeral -s workspace-write -m "$CODEX_MODEL" "<prompt>"
 ```
 
+One-shot runs are non-interactive, so the sandbox cannot pause to ask
+for extra write access. When a prompt needs to create or edit files
+under .codex/ (Part 6 does), add the writable root explicitly or the
+run is blocked:
+
+```bash
+codex exec --trust --ephemeral -s workspace-write \
+  -c 'sandbox_workspace_write.writable_roots=[".codex"]' \
+  -m "$CODEX_MODEL" "<prompt>"
+```
+
+In an interactive session Codex asks for the same access instead;
+approve it when prompted.
+
 Check 1: `git log --oneline -1` shows the Section 6 mini-project commit,
 and `git diff --stat` shows only AGENTS.md changed.
 
