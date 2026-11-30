@@ -138,9 +138,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm install -g "@openai/codex@${CODEX_VERSION}"
       - name: Authenticate codex
+        # ChatGPT-account auth when CODEX_AUTH_JSON is set, API key otherwise.
         env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: printenv OPENAI_API_KEY | codex login --with-api-key
+        run: |
+          if [ -n "$CODEX_AUTH_JSON" ]; then
+            mkdir -p "$HOME/.codex"
+            printenv CODEX_AUTH_JSON > "$HOME/.codex/auth.json"
+            chmod 600 "$HOME/.codex/auth.json"
+          else
+            printenv OPENAI_API_KEY | codex login --with-api-key
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: intake
@@ -282,6 +291,20 @@ jobs:
       - name: Stop the target environment
         if: always()
         run: bash scripts/env.sh down "${{ needs.intake.outputs.target_env }}"
+      - name: Persist refreshed codex auth
+        # Codex refreshes ChatGPT-account tokens during use; store the updated
+        # bundle back so the next run starts from a fresh session.
+        if: always()
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          CODEX_AUTH_PAT: ${{ secrets.CODEX_AUTH_PAT }}
+        run: |
+          if [ -n "$CODEX_AUTH_JSON" ] && [ -n "$CODEX_AUTH_PAT" ] && [ -f "$HOME/.codex/auth.json" ] \
+             && ! printf '%s' "$CODEX_AUTH_JSON" | cmp -s - "$HOME/.codex/auth.json"; then
+            GH_TOKEN="$CODEX_AUTH_PAT" gh secret set CODEX_AUTH_JSON \
+              --repo "${{ github.repository }}" < "$HOME/.codex/auth.json"
+            echo "auth.json refreshed and stored"
+          fi
 
   # Stage 4 (uat): full suite, runs automatically. Real teams add a human
   # approval gate here (a required reviewer on the uat GitHub Environment);
