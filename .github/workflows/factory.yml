@@ -220,6 +220,10 @@ jobs:
           npm run phi:scan
           npm run trace
       - name: Flaky check (new tests pass 3 times in a row)
+        # Bounded: run 46531730662 sat here 39 minutes on generated specs that
+        # wait on the real clock, and died to the 60-minute job timeout with
+        # the run cancelled. Fail with evidence instead.
+        timeout-minutes: 25
         run: node scripts/flaky-check.cjs
       - name: Test loop with healer (max 3 rounds)
         id: loop
