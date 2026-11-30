@@ -10,8 +10,10 @@ the learner's own fork/clone and their own Jira site, exactly as written.
 Dispatch a promotion of the released image through all four environments:
 
 ```bash
+IMAGE='ghcr.io/carexskills/parimi-qa-factory/parimipractice-app'
+DIGEST='sha256:278edaace74080fb8389ff7fbd5a7bd7aec1b113ba0c8b25dc7fae54c1b9773f'
 gh workflow run promote.yml \
-  -f image='ghcr.io/carexskills/parimi-qa-factory/parimipractice-app@sha256:278edaace74080fb8389ff7fbd5a7bd7aec1b113ba0c8b25dc7fae54c1b9773f' \
+  -f image="$IMAGE@$DIGEST" \
   -f qa_ref='main'
 gh run watch
 ```
