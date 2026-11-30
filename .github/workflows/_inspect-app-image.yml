@@ -1,40 +1,20 @@
 name: inspect-app-image
-
-# One-off recovery tool: export the released course image's /app payload so
-# the app source can live in carexskills/parimipractice-app (and the release
-# workflow can build per commit instead of pinning). Delete after use.
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Pull and export /app
+      - name: Print the dotfiles
         run: |
           set -euo pipefail
-          docker pull 100daysofxproject/parimipractice:1.0.0
+          docker pull 100daysofxproject/parimipractice:1.0.0 >/dev/null
           CID=$(docker create 100daysofxproject/parimipractice:1.0.0)
-          docker cp "$CID:/app" ./app
+          docker cp "$CID:/app" ./app >/dev/null
           docker rm "$CID" >/dev/null
-          rm -rf app/node_modules
-          echo '=== /app tree (depth 3, no node_modules) ==='
-          find app -maxdepth 3 | sort | head -120
-      - name: Show package.json and Dockerfile
-        run: |
-          echo '=== package.json ==='
-          cat app/package.json
-          echo '=== Dockerfile ==='
-          cat app/Dockerfile
-          echo '=== wrangler.docker.toml ==='
-          cat app/wrangler.docker.toml 2>/dev/null || ls app/*.toml
-      - name: Upload payload
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-image-payload
-          path: app/
-          retention-days: 5
+          for f in .gitignore .dockerignore .env.example .github/workflows/ci.yml; do
+            echo "=== $f ==="
+            cat "app/$f" || true
+          done
