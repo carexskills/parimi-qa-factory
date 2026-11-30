@@ -4,3 +4,5 @@ node_modules/
 logs/
 test-results/
 playwright-report/
+.playwright-mcp/
+trace-viewer/

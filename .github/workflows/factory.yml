@@ -168,6 +168,12 @@ jobs:
           echo "BASE_URL=http://127.0.0.1:${PORT}" >> "$GITHUB_ENV"
       - name: Repo self-check
         run: npm run verify:agents
+      - name: Clean generated output (freshness)
+        run: |
+          set -euo pipefail
+          # Evidence must come from THIS run: remove anything committed or left
+          # over so a stale report can never masquerade as a current one.
+          rm -rf reports test-results logs playwright-report .playwright-mcp
       - name: Planner (read-only)
         timeout-minutes: 12
         env:
@@ -288,6 +294,19 @@ jobs:
             test-results/
             specs/plans/
           retention-days: 14
+      - name: Write run manifest
+        if: always()
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          BRANCH: ${{ needs.intake.outputs.branch }}
+        run: node scripts/run-manifest.cjs > run-manifest.json
+      - name: Upload run manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-manifest
+          path: run-manifest.json
+          if-no-files-found: error
       - name: Stop the target environment
         if: always()
         run: bash scripts/env.sh down "${{ needs.intake.outputs.target_env }}"
@@ -394,6 +413,9 @@ jobs:
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
       JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # GITHUB_TOKEN cannot open PRs when the org forces read-only defaults;
+      # fall back to the repo-scoped PAT secret when one is configured.
+      GH_PR_TOKEN: ${{ secrets.CODEX_AUTH_PAT || secrets.GITHUB_TOKEN }}
       TICKET: ${{ needs.intake.outputs.ticket }}
       BRANCH: ${{ needs.intake.outputs.branch }}
     steps:
@@ -414,9 +436,17 @@ jobs:
             echo "Ladder: preview smoke -> int agent + full -> uat full -> prod-sim readonly."
             echo "Run: $RUN_URL"
           } > "$BODY"
-          gh pr create --base main --head "$BRANCH" \
+          OUT=$(GH_TOKEN="$GH_PR_TOKEN" gh pr create --base main --head "$BRANCH" \
             --title "factory: $TICKET" \
-            --body-file "$BODY" || echo "PR already exists"
+            --body-file "$BODY" 2>&1) && RC=0 || RC=$?
+          printf '%s\n' "$OUT"
+          if [ "$RC" -ne 0 ]; then
+            if printf '%s' "$OUT" | grep -qi 'already exists'; then
+              echo "PR already exists; skipping creation."
+            else
+              echo "::warning::PR creation failed. Enable 'Allow GitHub Actions to create and approve pull requests' in Actions settings or set a repo-scoped PAT as the CODEX_AUTH_PAT secret. gh said: $OUT"
+            fi
+          fi
           node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
           node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running
       - name: Report app defect
