@@ -22,11 +22,24 @@ function scanFile(file) {
       report(relative, index + 1, 'SSN', match.index);
     }
     for (const match of line.matchAll(emailPattern)) {
-      if (!staticAssetExtension.test(match[0]) && !match[0].toLowerCase().endsWith(allowedDomain)) {
+      if (!isAssetResourcePath(match[0]) && !match[0].toLowerCase().endsWith(allowedDomain)) {
         report(relative, index + 1, 'email', match.index);
       }
     }
   });
+}
+
+// Playwright trace artifacts reference screencast frames and resources by
+// path, e.g. screencast/page@<32hex>-<timestamp>.jpeg. The email pattern's
+// local-part charset includes '/', so these paths match as fake emails.
+// Exempt only that shape: a path ('/' present) whose post-@ part is a
+// hex/blob id with a static-asset extension. A real address merely ending
+// in an asset-like suffix (backup@gmail.com.jpeg) is still reported.
+function isAssetResourcePath(value) {
+  if (!value.includes('/') || !staticAssetExtension.test(value)) return false;
+  const afterAt = value.slice(value.lastIndexOf('@') + 1);
+  const withoutExtension = afterAt.replace(staticAssetExtension, '');
+  return /^[0-9a-f-]+$/i.test(withoutExtension);
 }
 
 function report(file, line, kind) {
