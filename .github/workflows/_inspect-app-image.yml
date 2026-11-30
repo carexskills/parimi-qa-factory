@@ -1,7 +1,7 @@
 name: inspect-app-image
 
-# One-off recovery tool: export the released course image's filesystem so the
-# app source can live in carexskills/parimipractice-app (and the release
+# One-off recovery tool: export the released course image's /app payload so
+# the app source can live in carexskills/parimipractice-app (and the release
 # workflow can build per commit instead of pinning). Delete after use.
 
 on:
@@ -14,41 +14,27 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Pull and export the image filesystem
+      - name: Pull and export /app
         run: |
           set -euo pipefail
           docker pull 100daysofxproject/parimipractice:1.0.0
           CID=$(docker create 100daysofxproject/parimipractice:1.0.0)
-          mkdir -p rootfs
-          docker export "$CID" | tar -x -C rootfs
+          docker cp "$CID:/app" ./app
           docker rm "$CID" >/dev/null
-          echo '=== top level ==='
-          ls rootfs
-          echo '=== image metadata ==='
-          docker image inspect 100daysofxproject/parimipractice:1.0.0 --format '{{json .Config}}' | head -c 2000
-          echo
-          echo '=== likely app dirs ==='
-          for d in app srv app/src usr/src/app opt/app workspace; do
-            [ -d "rootfs/$d" ] && { echo "--- /$d"; find "rootfs/$d" -maxdepth 2 | head -40; }
-          done
-      - name: Show package.json files
+          rm -rf app/node_modules
+          echo '=== /app tree (depth 3, no node_modules) ==='
+          find app -maxdepth 3 | sort | head -120
+      - name: Show package.json and Dockerfile
         run: |
-          set -euo pipefail
-          find rootfs -maxdepth 4 -name package.json -not -path '*/node_modules/*' | while read -r f; do
-            echo "=== $f"; cat "$f"; echo
-          done
-      - name: Bundle the app payload as an artifact
-        run: |
-          set -euo pipefail
-          # Keep likely app payload, skip system dirs and node_modules (restored by npm ci)
-          tar czf app-image-payload.tar.gz \
-            --exclude='./rootfs/node_modules' \
-            $(ls rootfs | grep -Ev '^(bin|boot|dev|etc|home|lib|lib64|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var)$' | sed 's|^|rootfs/|') \
-            $(find rootfs -maxdepth 2 -type d \( -name app -o -name srv \) 2>/dev/null) 2>/dev/null || true
-          ls -la app-image-payload.tar.gz
+          echo '=== package.json ==='
+          cat app/package.json
+          echo '=== Dockerfile ==='
+          cat app/Dockerfile
+          echo '=== wrangler.docker.toml ==='
+          cat app/wrangler.docker.toml 2>/dev/null || ls app/*.toml
       - name: Upload payload
         uses: actions/upload-artifact@v4
         with:
           name: app-image-payload
-          path: app-image-payload.tar.gz
+          path: app/
           retention-days: 5
