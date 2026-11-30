@@ -50,11 +50,10 @@ names - you ASK THE KEY. [ZOOM: the /models probe command.] One command
 prints what this key may use; pin CODEX_MODEL to a codex-family entry. We
 hit exactly this during the build."
 
-[SCREEN: the GHCR cleanup section + environments/reset.sh.]
-"Old digests accumulate; the runbook keeps the last ten. Test data
-accumulates; the reset script rebuilds every environment in about a minute.
-[SCREEN: run reset.sh live.] Watch: down, rebuild, seed, smoke. That minute
-is why test data never needs debugging."
+[SCREEN: scripts/env.sh - the usage line with up|down|reset|status.]
+"Test data accumulates, so the factory treats environments as disposable.
+[SCREEN: scripts/env.sh, the reset case.] One script: down, rebuild, seed,
+smoke, in about a minute. That minute is why test data never needs debugging."
 
 [SCREEN: the full repo tree.]
 "Step back: intake, agents, gates, reports, bounds, and a manual. That is
@@ -71,5 +70,5 @@ the before/after evidence.
 ## Resources
 
 - docs/runbook.md, docs/jira-api-tokens.md, docs/codex-in-ci.md
-- environments/reset.sh
+- scripts/env.sh
 - The nightly-drift workflow (docs badge/matrix maintenance)

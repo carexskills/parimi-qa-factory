@@ -96,10 +96,11 @@ curl -s -u "$JIRA_EMAIL:$JIRA_API_TOKEN_READ" \
   "https://api.atlassian.com/ex/jira/<cloudId>/rest/api/3/issue/PP-8"
 ```
 
-Reset every environment:
+Reset an environment (repeat per environment):
 
 ```bash
-./environments/reset.sh
+./scripts/env.sh reset local
+./scripts/env.sh status local
 ```
 
 ## 7.7 Mini Project 7

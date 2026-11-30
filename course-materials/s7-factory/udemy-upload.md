@@ -132,7 +132,7 @@ before and after evidence. Common mistake: guessing model names when codex
 404s instead of asking the key what it can use.
 
 **Resources:** docs/runbook.md; docs/jira-api-tokens.md;
-docs/codex-in-ci.md; environments/reset.sh. **Script/slides:**
+docs/codex-in-ci.md; scripts/env.sh. **Script/slides:**
 s7-l6-maintenance.md. **Checkpoint tag:** s7-l6.
 
 ## 7.7 Mini Project 7: Run the Factory End to End (est. 8-10 min)
