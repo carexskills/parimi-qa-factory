@@ -52,10 +52,15 @@ then escalation. When the provider said no - [SCREEN: the quota failure run]
 is the correct shape of a money failure: immediate, visible, ticket intact."
 
 [SCREEN: keepalive.yml.]
-"And the cheap job that keeps the floor from freezing: keepalive runs the
-smoke spec hourly so the Jira token, codex auth and the app itself are
-proven every hour. If Jira auth breaks, [ZOOM: the 001 smoke spec] the
-keepalive tells you before a ticket does."
+"And the quiet job that keeps the floor from freezing: GitHub disables
+scheduled workflows after sixty days without activity, so once a week
+keepalive re-enables them through the API. [ZOOM: the cron line - weekly,
+not hourly.] And a production truth you only learn by watching: GitHub's
+scheduler is best-effort. Overnight, most of our thirty-minute polls were
+simply skipped - the run list shows it. The factory still works because
+every poll is idempotent, but if your SLA needs a real clock, an external
+scheduler pings the dispatch endpoint. That is a runbook symptom, not a
+bug."
 
 **Learner task.** Find the four bounds in the workflows and write one
 sentence each naming the failure it prevents. Deliverable:

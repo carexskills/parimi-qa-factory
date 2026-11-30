@@ -101,3 +101,10 @@ disposable.
   on that Jira ticket.
 - **Schedule stopped firing**: check the workflow is enabled (keepalive does
   this weekly) and that the repo had activity in the last 60 days.
+- **Scheduled runs silently skipped**: GitHub's scheduler is best-effort and
+  drops fires under load - observed overnight 2026-11-29/30, when the
+  30-minute factory poll fired once in ten hours and nightly-drift missed
+  its slot entirely. Every poll is idempotent, so nothing breaks; the next
+  fire catches up. If a real clock ever matters (an SLA on ticket pickup),
+  trigger `workflow_dispatch` from an external scheduler instead of relying
+  on `cron`.
