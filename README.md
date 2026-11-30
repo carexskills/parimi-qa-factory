@@ -30,11 +30,12 @@ The 52 tags:
 - Section 4: `s4-l1` to `s4-l8`, `s4-mp4-start`, `s4-mp4`
 - Section 5: `s5-l1` to `s5-l6`, `s5-mp5-start`, `s5-mp5`
 - Section 6: `s6-l1` to `s6-l6`, `s6-mp6-start`, `s6-mp6`
+- Section 7: `s7-l1` to `s7-l6`, `s7-mp7-start`, `s7-mp7`
 
 `sN-mpN-start` is where mini project N starts (brief and walkthrough). `sN-mpN` is the end of its walkthrough. Lessons 2.5a and 3.2a change no project files, so they have no tag of their own.
 The tags from Section 2 onward have a `package.json`: run `npm ci` after you check one out. From `s2-l5` onward, `npx playwright test tests/seed.spec.ts` runs the seed test (the app must be running on port 8096). From `s6-l4` onward the Playwright config also needs a `.env` with `SILVER_PATIENT_EMAIL` and `SILVER_PATIENT_PASSWORD` (the demo values in the Setup Guide, step 4).
 
-The full lesson history is on the `course-history` branch. `main` is the setup starter that the Setup section clones: the project files of `s4-l8` (end of lesson 4.8), plus this README and the CI change below.
+The full lesson history is on the `course-history` branch. `main` started as the setup starter that the Setup section clones (the project files of `s4-l8`, end of lesson 4.8), and now also carries the Section 7 factory: the CI workflows, scripts, environments and course materials that Section 7 operates. All Section 7 tags point to the factory-complete state on `main`, because that section runs the finished factory instead of building files lesson by lesson - checking out any `s7-*` tag gives you the whole machine.
 
 When you follow a lesson in your own clone, its `git tag sN-lN` step says the tag already exists, because the course tags are already here. Skip that step, or use your own name, for example `my-s6-l1`.
 
