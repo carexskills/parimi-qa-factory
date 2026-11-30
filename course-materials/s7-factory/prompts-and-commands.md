@@ -25,56 +25,196 @@ gh run view --log-summary
 
 ## 7.2 The Defect Loop
 
-Dispatch the factory at one ticket:
+Work in your fork, on `main`, with the factory built (checks 0-9 of the build guide green).
+
+### Step 1 - Dispatch the factory at one ticket
 
 ```bash
 gh workflow run factory.yml -f ticket=PP-8
+gh run list --workflow=factory.yml --limit 1
 ```
 
-Watch the healer stop at its cap (in the agent job log), then read what the
-factory wrote back to Jira - the comment, the labels, and the linked Bug if
-the cap was hit. The prompts the three agents run from are the course
-files `.codex/prompts/planner.md`, `generator.md` and `healer.md`; the
-learner task is to read healer.md, not to write a prompt.
+Checkpoint: the second command lists one run of `factory` with status `in_progress` or `queued`. Copy its run ID (the last column of that row).
+
+### Step 2 - Watch intake claim the ticket
+
+```bash
+gh run watch <run-id>
+```
+
+Checkpoint: the first job to finish is `intake`. In Jira, PP-8 now carries the label `agent-running`. If it does not, the intake job did not find the ticket: open the intake log and read the `poll` line before doing anything else.
+
+### Step 3 - Read the three agent prompts
+
+Open `.codex/prompts/planner.md`, `generator.md` and `healer.md`. You do not write them; you read them. Answer in your notes:
+
+1. Which agent is read-only?
+2. Which agent may change test files?
+3. Which change types does `healer.md` forbid?
+
+Checkpoint: your answer to question 3 names three change types. If you can name fewer, read the healer's "must not" list again.
+
+### Step 4 - Watch the loop stop at its cap
+
+```bash
+gh run view <run-id> --log | grep -E 'Healer round|Healer diff guard|status='
+```
+
+Checkpoint: each heal attempt prints `Healer round N of 3`. There is never a round 4. When the suite is still red after round 3, the loop stops by itself and `status=` shows a failed state.
+
+### Step 5 - Read what the factory wrote back
+
+In Jira, open PP-8 and find:
+
+1. The comment from the factory, ending with a `Run:` link to this run.
+2. The labels: `agent-running` is gone. Exactly one of `agent-done` or `agent-failed` is there.
+3. If a business-rule assertion failed: a linked Bug labelled `agent-found`, naming the failing BR-ID.
+
+Checkpoint: the `Run:` link in the comment opens the run you dispatched.
+
+### Deliverable
+
+`healer-rules-<yourname>.md`: one paragraph naming the three change types the healer may not make, and why each one protects defect detection.
+
+Common mistake: raising the healer cap to get a green run. A fourth heal means the suite is telling you something.
 
 ## 7.3 Git Review
 
-Find the branch and PR the factory made for a ticket:
+The factory never pushes to `main`. It pushes a branch named `factory/<ticket>` (lower case) and opens a pull request.
+
+### Step 1 - Find the branch
 
 ```bash
 git fetch origin
 git branch -r | grep factory/
-gh pr list --head factory/PP-8
-gh pr view --json title,body,files
 ```
 
-The review prompt the learner answers (typed as their PR comment, one
-line): "The single most important thing I verify before merging is ..."
+Checkpoint: the output contains `origin/factory/pp-8` (or your own ticket key in lower case). No branch means the agent job did not reach its push step: open the run and read the agent job first.
+
+### Step 2 - Find the pull request
+
+```bash
+gh pr list --head factory/pp-8
+gh pr view factory/pp-8 --json title,body,files
+```
+
+Checkpoint: one open PR. The `body` field contains the line `Run:` with a link, and when tests were healed, a line starting `Healed tests (human review needed):`.
+
+### Step 3 - Review the files
+
+```bash
+gh pr diff factory/pp-8 --name-only
+```
+
+Checkpoint: you can sort every file into one of three groups: intake and plan files, generated tests, healed tests. Healed tests are claims that a failure was the test's fault. Those are the files you read first.
+
+### Step 4 - Check the gates before you judge
+
+```bash
+gh pr checks factory/pp-8
+```
+
+Checkpoint: you know which checks are green and which are not. Never merge with a red check.
+
+### Step 5 - Leave your review comment (one line)
+
+```bash
+gh pr comment factory/pp-8 --body "The single most important thing I verify before merging is <your answer>."
+```
+
+Checkpoint: the comment appears on the PR page, and your answer names a specific thing you looked at (for example, which healed test you read and why its edit did not weaken an assertion).
+
+Common mistake: merging because the checks are green without reading the healed-tests list.
 
 ## 7.4 Reports
 
-The three write-back calls the report job makes (read-only inspection -
-the learner runs the first only):
+Every run ends in evidence a reviewer can open. You collect four pieces for one run and keep them in `evidence-<ticket>.md`.
+
+Set your read-only credentials in your shell first. Use the values from your ignored local env file, never paste them into a prompt or a file you commit:
 
 ```bash
-# the comment on the ticket (read)
+export JIRA_EMAIL=...
+export JIRA_BASE_URL=...        # the scoped-token gateway URL, not the site URL
+export JIRA_API_TOKEN_READ=...
+```
+
+### Piece 1 - The comment link
+
+```bash
 curl -s -u "$JIRA_EMAIL:$JIRA_API_TOKEN_READ" \
   "$JIRA_BASE_URL/rest/api/3/issue/PP-8/comment" | head -40
 ```
 
-Collect the four-piece evidence set for one run: comment link, label
-state, artifact list (`gh run view <id>`), summary screenshot.
+Checkpoint: the JSON contains a `comments` list and one comment whose text ends with a `Run:` link. Note the comment `id` and the link.
+
+### Piece 2 - The label state
+
+```bash
+curl -s -u "$JIRA_EMAIL:$JIRA_API_TOKEN_READ" \
+  "$JIRA_BASE_URL/rest/api/3/issue/PP-8?fields=labels"
+```
+
+Checkpoint: `agent-running` is absent. `agent-done` or `agent-failed` is present, matching the run outcome.
+
+### Piece 3 - The artifact list
+
+```bash
+gh run view <run-id>
+```
+
+Checkpoint: the Artifacts section lists `agent-evidence` and `intake`. These are the files behind the comment.
+
+### Piece 4 - The summary screenshot
+
+Open the run page in your browser, scroll to the job graph, and take a screenshot that shows every job with its result.
+
+Checkpoint: the screenshot shows intake, preview, agent, uat, prod-sim and report, each with a status.
+
+### Deliverable
+
+`evidence-<ticket>.md` with the four pieces: the comment link, the label list, the artifact names, and the screenshot file name. You only read from Jira here. The three write calls (comment, label, defect) are made by the report job.
 
 ## 7.5 Scale
 
-Find every bound - the learner greps, then writes one sentence per bound:
+A factory that runs unattended needs bounds: limits that stop it from running twice, running forever or holding a lock forever. You find each one with grep, then write one sentence per bound.
+
+### Step 1 - One run per ticket
 
 ```bash
 grep -n 'concurrency' -A3 .github/workflows/factory.yml
-grep -n 'timeout-minutes' .github/workflows/factory.yml
-grep -n 'agent-running' scripts/*.cjs .github/workflows/*.yml
-grep -n 'STALE' -A4 .github/workflows/nightly-drift.yml
 ```
+
+Checkpoint: you see a `group:` line built from the ticket input, and `cancel-in-progress: false`. Write: what happens to a second dispatch for the same ticket while the first runs (it waits in the same group and does not cancel the first).
+
+### Step 2 - Time limits
+
+```bash
+grep -n 'timeout-minutes' .github/workflows/factory.yml
+```
+
+Checkpoint: every job has a limit, and the agent steps have their own smaller limits inside the agent job. Write: which limit is the largest and which step is bounded inside it.
+
+### Step 3 - The ticket lock
+
+```bash
+grep -n 'agent-running' scripts/*.cjs .github/workflows/*.yml
+```
+
+Checkpoint: the label is added by `scripts/jira-intake.cjs` at claim, removed by the report job, and used by the scheduled poll so it never picks a ticket that is already being worked. Write: which file adds it, which step removes it, and who skips a locked ticket.
+
+### Step 4 - The lock that expires
+
+```bash
+grep -n 'LOCK_MS' -B1 -A1 scripts/jira-intake.cjs
+```
+
+Checkpoint: you find `LOCK_MS` set to two hours. A ticket whose `agent-running` lock is older than that (counted from the "Factory run started" comment) can be picked up again, so a crashed run cannot hold a ticket forever.
+
+### Deliverable
+
+A four-sentence file naming each bound and the failure it prevents.
+
+Common mistake: treating a crashed run's lock as an incident instead of letting the two-hour expiry release it.
 
 ## 7.6 Maintenance
 
@@ -105,6 +245,70 @@ Reset an environment (repeat per environment):
 
 ## 7.7 Mini Project 7
 
-The learner runs the whole sequence from lectures 7.1-7.4 on their own
-practice ticket, then files the evidence set from lecture 7.4 and the
-review comment from lecture 7.3. Full brief: mini-project-7.md.
+You run the machine from lectures 7.1 to 7.6 on one ticket and file the evidence. Work only through the factory. Do not edit generated tests by hand.
+
+### Step 1 - Pick the ticket
+
+Use a ticket in your Jira project labelled `qa-agent`, in the status "Ready for testing", or PP-8.
+
+Checkpoint: the ticket key matches `PP-<number>` (intake rejects any other format).
+
+### Step 2 - Dispatch and watch the claim
+
+```bash
+gh workflow run factory.yml -f ticket=<ticket>
+gh run list --workflow=factory.yml --limit 1
+gh run watch <run-id>
+```
+
+Checkpoint: the ticket gets the label `agent-running` and a comment starting "Factory run started".
+
+### Step 3 - Dispatch the same ticket again while the first run is in progress
+
+```bash
+gh workflow run factory.yml -f ticket=<ticket>
+gh run list --workflow=factory.yml --limit 3
+```
+
+Checkpoint: the second run shows `pending` and does not start in parallel. The bound that holds it is the `concurrency` group (lecture 7.5). Note its name in your evidence file.
+
+### Step 4 - Follow the agent job
+
+```bash
+gh run view <run-id> --log | grep -E 'Healer round|status='
+```
+
+Checkpoint: the plan file `specs/plans/<ticket>-plan.md` exists before the generator step starts. Write down how many heal rounds ran (0 to 3).
+
+### Step 5 - Review the pull request (lecture 7.3)
+
+```bash
+gh pr view factory/<ticket-lowercase> --json title,body,files
+gh pr checks factory/<ticket-lowercase>
+```
+
+Checkpoint: you have read the healed-tests list, if there is one, before judging.
+
+### Step 6 - Read the ticket (lecture 7.4)
+
+Collect the four pieces: comment link, label state, artifact list, summary screenshot.
+
+Checkpoint: labels show `agent-done`, or `agent-failed` with a linked Bug.
+
+### Step 7 - Decide
+
+Merge only if your review is honestly satisfied and no check is red. Otherwise leave a comment saying what you need changed.
+
+```bash
+gh pr comment factory/<ticket-lowercase> --body "The single most important thing I verified before merging is <your answer>."
+```
+
+### Acceptance bar
+
+1. The ticket shows the factory comment with the run link and labels that match the outcome.
+2. Your review comment names the single most important thing you verified.
+3. Your evidence file has all four pieces.
+4. You can explain which bound held the second dispatch.
+
+If a run fails for an environment reason, use the runbook symptom table, repair it by the book and continue, as in lecture 7.6.
+

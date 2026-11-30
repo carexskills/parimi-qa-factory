@@ -44,8 +44,9 @@ You pass when all four are true:
 2. The pull request is merged by you, with your review comment naming the
    single most important thing you verified.
 3. Your evidence file (four pieces, from lecture 7.4) is complete.
-4. A second dispatch for the same ticket while the first was running did
-   nothing - you can explain which bound stopped it.
+4. A second dispatch for the same ticket while the first was running stayed
+   pending behind it and did not run in parallel - you can explain which
+   bound held it (the concurrency group).
 
 ## Walkthrough
 

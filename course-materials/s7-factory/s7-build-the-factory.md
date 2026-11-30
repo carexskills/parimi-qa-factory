@@ -23,12 +23,6 @@ the file. Paste the check output back into Codex and tell it to fix its
 work - that is the defect loop from lesson 7.2, applied to the build
 itself.
 
-> **Validation status: the prompts in this guide are marked UNTESTED.**
-> They are queued for a full validation pass against Codex (the course's
-> API credit top-up is pending). Until a prompt is marked validated, treat
-> any drift between what Codex builds and what a check expects as a course
-> bug and report it in the course Q&A.
-
 Never paste a real secret into a prompt. The only credential values
 anywhere in this guide are the training app's published demo values (see
 the repo README's security note). Real tokens live in GitHub secrets and
@@ -144,7 +138,6 @@ and change nothing else in the file:
 Keep the existing JSON formatting and key order.
 ```
 
-*(Prompt untested - validation pass pending; report drift in the course Q&A.)*
 
 Check 2: `npm run env:status -- local` runs (env.sh comes next, so for now
 it is enough that npm finds the script).
@@ -182,7 +175,6 @@ Keep the existing structure: the per-environment env file, the optional
 name parimi-<env>.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 3 (needs Docker; the app image is the public training image):
 
@@ -219,7 +211,6 @@ app-data named volume, and the node-fetch healthcheck (5s interval,
 20 retries).
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 4: `./scripts/env.sh up preview` prints the healthy line for port
 8788, then `./scripts/env.sh down preview` stops the stack. Bonus read:
@@ -257,7 +248,6 @@ Update scripts/trace-matrix.cjs:
    highlighted.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 5: `npm run trace` prints the coverage table with no missing ids in
 the ticket/spec/tests columns, and reports/trace-matrix.html exists.
@@ -294,7 +284,6 @@ as it must on a CI runner without a display:
 Leave the browser MCP server ([mcp_servers.playwright]) untouched.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Paste into Codex (second prompt):
 
@@ -341,7 +330,6 @@ do not heal it); never add page.waitForTimeout, sleeps, or CSS/XPath
 locators.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 6 (uses your OpenAI key, a few cents):
 
@@ -393,7 +381,6 @@ basic auth with email + token. Call requireEnv-style checks that exit 2
 with a clear message when a variable is missing. Never log a token.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 7:
 
@@ -436,7 +423,6 @@ JIRA_API_TOKEN_WRITE. Basic auth, missing variables exit 2 with a clear
 message, and a token is never logged.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 8: `node --check scripts/jira-writeback.cjs` passes, and running it
 with no arguments prints the usage list and exits 2. (Write-back runs for
@@ -463,7 +449,6 @@ be found, print a clear "fetch the base branch first" error and exit 2.
 Print what it runs and the per-spec pass counts.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Paste into Codex (second prompt):
 
@@ -482,7 +467,6 @@ Exit 1 when anything failed, 0 when the suite was green, and 2 with a
 clear message when the report file does not exist.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 9: `node --check scripts/flaky-check.cjs && node --check scripts/classify-run.cjs`
 both pass.
@@ -509,7 +493,6 @@ sign-in and /flags endpoint), the settings-name comparison across the env
 files, and the printed drift table.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 10: with the local environment up (`./scripts/env.sh up local`),
 `npm run drift` prints the runtime table. Then `./scripts/env.sh down local`.
@@ -557,7 +540,6 @@ Jobs:
   the safety property made visible.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 11 (about 4 minutes, no OpenAI cost): in your fork, Actions ->
 promote -> Run workflow with image
@@ -628,7 +610,6 @@ Secrets come from the repo secrets; the model from vars.CODEX_MODEL. No
 secret is ever echoed.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 12 (one real factory run, roughly $2-5 on your key):
 `gh workflow run factory.yml -f ticket=<YOUR-TICKET> && gh run watch`.
@@ -665,7 +646,6 @@ environment with scripts/env.sh up <env>, run the smoke and readonly
 tests against its HOST_PORT, and always tear it down (if: always()).
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 13: Actions -> Env check -> Run workflow for `local`. Green in
 about a minute.
@@ -696,7 +676,6 @@ label and posting a comment that the lock expired - use
 scripts/jira-writeback.cjs with the WRITE token.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 14: dispatch it manually once (workflow_dispatch). The drift table
 is in the log; any stale lock is reclaimed with a comment.
@@ -720,7 +699,6 @@ re-enable the factory.yml workflow on this repo (PUT
 result.
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 15: the workflow appears in the Actions list. Nothing to run - it
 fires weekly.
@@ -754,7 +732,6 @@ when there was nothing new to build, still allow a manual promote trigger
 using a dedicated token (QA_FACTORY_DISPATCH_PAT secret).
 ```
 
-*(Prompt untested - validation pass pending.)*
 
 Check 16 (only with your own app repo): push a commit to it and watch
 release.yml build `sha-<commit>` and dispatch a promote.
