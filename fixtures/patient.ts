@@ -32,8 +32,16 @@ export const test = base.extend<PatientFixtures>({
     const signInStartedAt = Date.now();
     await signInPage.signIn(email, password);
 
-    let message: MailboxMessage | undefined;
-    await expect.poll(async () => {
+    // The training app simulates real delivery delay (a code appears in the
+    // inbox 1.5-4 s after sign-in), and several tests can sign in the same
+    // demo patient at the same time, so the newest code in the shared inbox is
+    // not always OURS: a concurrent sign-in's code lands there too. Try each
+    // fresh code until one verifies; the app allows 5 attempts per sign-in,
+    // so stop at 4 to keep margin.
+    const tried = new Set<string>();
+    const deadline = Date.now() + 25_000;
+    let signedIn = false;
+    while (!signedIn && Date.now() < deadline) {
       const response = await request.get(
         new URL(`/api/dev/mailbox?email=${encodeURIComponent(email)}`, baseURL).toString(),
       );
@@ -41,22 +49,26 @@ export const test = base.extend<PatientFixtures>({
         throw new Error(`Test inbox returned ${response.status()}.`);
       }
       const inbox = (await response.json()) as MailboxResponse;
-      message = inbox.messages.find((item) => Date.parse(item.receivedAt) > signInStartedAt);
-      return message?.code;
-    }, {
-      message: 'A new one-time code should arrive in the test inbox after sign-in.',
-      timeout: 15_000,
-      intervals: [250, 500, 1_000],
-    }).toBeTruthy();
-
-    if (!message) {
-      throw new Error('No new one-time code arrived in the test inbox.');
+      const fresh = inbox.messages
+        .filter((item) => Date.parse(item.receivedAt) > signInStartedAt)
+        .map((item) => item.code)
+        .filter((code) => !tried.has(code));
+      for (const code of fresh) {
+        if (tried.size >= 4) break;
+        tried.add(code);
+        if (await signInPage.tryOneTimeCode(code)) {
+          signedIn = true;
+          break;
+        }
+      }
+      if (!signedIn && fresh.length === 0) {
+        await page.waitForTimeout(500);
+      }
     }
-
-    await signInPage.enterOneTimeCode(message.code);
-    // OTP verification is deliberately slow sometimes (course app); the default
-    // 5s expect timeout is not enough. The page object polls too.
-    await expect(page).toHaveURL(/#\/patient\/home$/, { timeout: 20_000 });
+    if (!signedIn) {
+      throw new Error(`None of the ${tried.size} fresh one-time code(s) from the test inbox verified.`);
+    }
+    await expect(page).toHaveURL(/#\/patient\/home$/, { timeout: 5_000 });
     await use();
   },
   bookingPage: async ({ page }, use) => {

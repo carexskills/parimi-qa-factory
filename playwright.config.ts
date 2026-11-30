@@ -18,6 +18,9 @@ export default defineConfig({
   testDir: './tests',
   // Use zero retries locally and at most one retry when CI is set.
   retries: process.env.CI ? 1 : 0,
+  // The sign-in fixture may try several fresh inbox codes when parallel tests
+  // share the demo patient's mailbox, so give tests room beyond the 30s default.
+  timeout: 60_000,
   // Show the test list in the terminal and write an HTML report under reports/.
   // CI also asks for a JSON report (PLAYWRIGHT_JSON_REPORT) to classify failures.
   reporter: reporters,
