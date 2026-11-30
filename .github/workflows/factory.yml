@@ -448,7 +448,7 @@ jobs:
             fi
           fi
           node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
-          node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running
+          node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running,agent-failed
       - name: Report app defect
         if: needs.agent.outputs.status == 'app-defect'
         run: |
