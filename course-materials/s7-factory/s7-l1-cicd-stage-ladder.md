@@ -59,10 +59,10 @@ summary recorded where the line stopped. No half-promoted build."
 "Your turn to predict: uat runs the full suite and it fails. What state is
 prod-sim in?" [PAUSE 5s.] "Untouched. The failure never reaches it."
 
-[SCREEN: dispatch promote.yml manually with the course image.]
-"Now you run it. Workflow dispatch, image is the pinned digest from the
-release run, qa_ref is main. Run." [Narrate the pause; STOP RECORDING. Resume
-when preview is green.]
+[SCREEN: dispatch promote.yml manually with the released image.]
+"Now you run it. Workflow dispatch, image is the digest from the release
+run - built from your own commit, not a tag - qa_ref is main. Run."
+[Narrate the pause; STOP RECORDING. Resume when preview is green.]
 
 [SCREEN: jobs going green one by one.]
 "Preview green - smoke passed. Int green. Uat runs the full suite -"
