@@ -42,21 +42,23 @@ image from `APP_IMAGE` and defaults to the released course image.
 | uat | uat | full suite | yes (volume wiped only when dispatch asks) |
 | prod-sim | prod-sim | `@readonly` | never |
 
-## Today's honest limitation
+## Build provenance
 
-The app source repo currently holds only `docs/SPEC.md`; there is no
-Dockerfile to build. Until the source lands, `release.yml` pins the released
-course image (`100daysofxproject/parimipractice:1.0.0`) and re-tags it with
-the app commit SHA, logging `PINNED, not built`. The promotion mechanics are
-fully real: one immutable digest, deployed to each environment, tested per
-stage, halted on failure. When `apps/*/Dockerfile` exists, the docker build
-path replaces the pin with no downstream changes.
+Since 2026-11-30 the app source repo holds the real ParimiPractice source
+(recovered file-for-file from the released 1.0.0 image) with the original
+root `Dockerfile`, so `release.yml` builds a real image per commit. Before
+that date the repo held only `docs/SPEC.md`, and the workflow pinned the
+released course image (`100daysofxproject/parimipractice:1.0.0`) and
+e-tagged it with the app commit SHA, logging `PINNED, not built`. The
+promotion mechanics were identical either way: one immutable digest,
+deployed to each environment, tested per stage, halted on failure.
 
 ## Production notes
 
-- In production the release workflow lives in the app repo and triggers on
-  push; it sits in this repo for now because the automation token is
-  read-only on the app repo.
+- The release workflow also lives in the app repo and triggers on push; it
+  needs the repo secret `QA_FACTORY_DISPATCH_PAT` (Actions: write on this
+  repo) to dispatch `promote.yml` here. Until that secret is set, this
+  repo's polling copy (every 15 min) is the active path.
 - In production the app build, the test selection and the deploy targets are
   the real ones (registry, then real preview/int/uat/prod infrastructure);
   the digest rule and the halt rule stay exactly as they are here.

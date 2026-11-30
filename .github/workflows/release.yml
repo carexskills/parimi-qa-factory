@@ -8,13 +8,12 @@ name: release
 # failure. The registry is the state: a commit whose sha-<shortsha> tag
 # already exists in GHCR has been released and is skipped.
 #
-# TEMPORARY HOME: this workflow belongs in the app repo and moves there once
-# the automation token has Contents+Secrets write on it; the app-repo copy
-# then triggers on push instead of polling. Until the app source lands in
-# that repo (docs/SPEC.md only today), the "build" pins the released course
-# image and re-tags it - the log line "PINNED, not built" marks those runs.
-# When apps/*/Dockerfile exists, the docker build path replaces the pin with
-# no change downstream.
+# TEMPORARY HOME: the app-repo copy (triggered on push) becomes the primary
+# path once the automation token has Contents+Secrets write there and the
+# QA_FACTORY_DISPATCH_PAT secret is set; this polling copy stays as backstop.
+# The app repo holds the real source with a root Dockerfile since
+# 2026-11-30, so builds are real per commit; runs before that pinned the
+# released course image and re-tagged it ("PINNED, not built" in the log).
 
 on:
   workflow_dispatch:
