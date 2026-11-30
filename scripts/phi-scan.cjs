@@ -4,7 +4,8 @@ const path = require('node:path');
 const roots = ['logs', 'reports', 'test-results'];
 const skipped = new Set(['reports/index.html']);
 const ssnPattern = /\b\d{3}-\d{2}-\d{4}\b/g;
-const emailPattern = /\b[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const emailPattern = /\b[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.(?:woff2|[A-Z]{2,})\b/gi;
+const staticAssetExtension = /\.(?:jpeg|jpg|png|gif|webm|css|js|mjs|map|svg|ico|woff2?)$/i;
 const allowedDomain = '@parimipractice.test';
 let findings = 0;
 
@@ -21,7 +22,7 @@ function scanFile(file) {
       report(relative, index + 1, 'SSN', match.index);
     }
     for (const match of line.matchAll(emailPattern)) {
-      if (!match[0].toLowerCase().endsWith(allowedDomain)) {
+      if (!staticAssetExtension.test(match[0]) && !match[0].toLowerCase().endsWith(allowedDomain)) {
         report(relative, index + 1, 'email', match.index);
       }
     }
