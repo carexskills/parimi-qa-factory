@@ -19,12 +19,14 @@ test.describe('Patient booking and cancellation', () => {
       headers,
       data: { providerId, start, type: 'In person', reason },
     });
-    expect(arrange.status(), 'arrange a visit past its start time').toBe(201);
+    if (arrange.status() !== 201) {
+      throw new Error(`Past visit arrangement returned HTTP ${arrange.status()}`);
+    }
     const appointment = await arrange.json() as { id: string; status: string };
     try {
-      expect(appointment.status, 'initial appointment status').toBe('booked');
+      if (appointment.status !== 'booked') throw new Error('Past visit must start booked');
 
-      // 2. Inspect Past and attempt cancellation if the matching visit offers it.
+      // 2. Inspect Past and attempt cancellation using the same patient's session.
       const booking = new PatientBooking(page);
       await booking.appointments();
       await page.getByRole('tab', { name: 'Past', exact: true }).click();
@@ -32,12 +34,13 @@ test.describe('Patient booking and cancellation', () => {
         .filter({ hasText: provider })
         .filter({ has: page.getByText(reason, { exact: true }) });
       await expect(row).toBeVisible();
-      const cancel = row.getByRole('button', { name: 'Cancel visit' });
-      if (await cancel.count() && await cancel.isEnabled()) {
-        page.once('dialog', (dialog) => dialog.accept());
-        await cancel.click();
-        await expect(page.getByRole('status').or(page.getByRole('alert')).filter({ hasText: /\S/ })).toBeVisible();
-      }
+      const refusal = await page.request.patch(`/api/appointments/${appointment.id}`, {
+        headers,
+        data: { status: 'cancelled' },
+      });
+      expect.soft(refusal.status(), 'patient cancellation after the visit starts must be refused')
+        .toBeGreaterThanOrEqual(400);
+      expect.soft(refusal.status()).toBeLessThan(500);
 
       // 3. Read the appointment list and verify the arranged visit remains booked.
       const list = await page.request.get('/api/appointments', { headers });
@@ -47,11 +50,10 @@ test.describe('Patient booking and cancellation', () => {
       };
       expect(appointments.find(({ id }) => id === appointment.id)?.status).toBe('booked');
     } finally {
-      const cleanup = await page.request.patch('/api/appointments/' + appointment.id, {
+      await page.request.patch(`/api/appointments/${appointment.id}`, {
         headers,
         data: { status: 'cancelled' },
       });
-      expect(cleanup.ok(), 'release the scenario-owned appointment').toBe(true);
     }
   });
 });

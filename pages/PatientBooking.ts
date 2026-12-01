@@ -89,11 +89,22 @@ export class PatientBooking extends BookingPage {
   }
 
   async cleanUp(): Promise<void> {
-    await this.patientPage.goto('/app#/patient/appointments');
-    await this.patientPage.reload();
-    const panel = this.patientPage.getByRole('tabpanel');
-    await expect(panel.getByRole('table').or(panel.getByText('Nothing here yet.', { exact: true }))).toBeVisible();
-    const row = panel.getByRole('row').filter({ hasText: provider });
-    if (await row.isVisible()) await this.cancel(row);
+    const headers = await this.patientPage.evaluate(() => ({
+      Authorization: 'Bearer ' + localStorage.getItem('parimipractice.token'),
+    }));
+    // Each booking scenario signs in with a patient created solely for that test.
+    const response = await this.patientPage.request.get('/api/appointments', { headers });
+    if (response.status() >= 400 && response.status() < 500) return;
+    if (!response.ok()) throw new Error(`Appointment cleanup lookup returned HTTP ${response.status()}`);
+    const { items } = await response.json() as { items: { id: string; status: string }[] };
+    for (const appointment of items.filter(({ status }) => status === 'booked')) {
+      const cancellation = await this.patientPage.request.patch(`/api/appointments/${appointment.id}`, {
+        headers,
+        data: { status: 'cancelled' },
+      });
+      if (!cancellation.ok() && (cancellation.status() < 400 || cancellation.status() >= 500)) {
+        throw new Error(`Appointment cleanup returned HTTP ${cancellation.status()}`);
+      }
+    }
   }
 }

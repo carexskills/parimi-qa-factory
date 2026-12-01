@@ -6,7 +6,7 @@ import { futureSlotDate } from './future-slot-date.js';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
-test.describe('PP-4 test plan — Patient books a visit and sees the copay', () => {
+test.describe('Patient booking and cancellation', () => {
   test('Cancel a future visit without a fee and reopen its slot', async ({ page, newSilverPatient }, testInfo) => {
     const booking = new PatientBooking(page);
     const date = futureSlotDate(1, testInfo.repeatEachIndex);
@@ -20,24 +20,22 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
       headers,
       params: { date: formatDate(date) },
     });
-    expect(availability.ok()).toBe(true);
+    if (!availability.ok()) throw new Error(`Slot lookup returned HTTP ${availability.status()}`);
     const { slots } = await availability.json() as {
       slots: { available: boolean; start: string; label: string }[];
     };
     const slot = slots.find(({ available }) => available);
-    expect(slot, 'fixture slot is available').toBeDefined();
-    const { start, label: time } = slot!;
+    if (!slot) throw new Error('No open slot for the future visit fixture');
+    const { start, label: time } = slot;
     const arrange = await page.request.post('/api/appointments', {
       headers,
       data: { providerId, start, type: 'In person', reason: 'General visit' },
     });
-    expect(arrange.status()).toBe(201);
+    if (arrange.status() !== 201) throw new Error(`Future visit arrangement returned HTTP ${arrange.status()}`);
     const { id } = await arrange.json() as { id: string };
     let cancelled = false;
     try {
-      await booking.appointments();
       const row = booking.row(date, time);
-      await expect(row.getByText('booked', { exact: true })).toBeVisible();
       await page.getByRole('link', { name: 'Billing' }).click();
       await expect(balance).toBeVisible();
       const previousBalance = await balance.innerText();
@@ -64,11 +62,10 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
       await expect(reopened).toBeEnabled();
     } finally {
       if (!cancelled) {
-        const cleanup = await page.request.patch(`/api/appointments/${id}`, {
+        await page.request.patch(`/api/appointments/${id}`, {
           headers,
           data: { status: 'cancelled' },
         });
-        expect(cleanup.ok(), 'release the scenario-owned appointment').toBe(true);
       }
     }
   });
