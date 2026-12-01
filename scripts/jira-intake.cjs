@@ -162,6 +162,7 @@ async function writeIntakeResult(issue, reclaimed) {
     ticket: key,
     env,
     requirements_file: `requirements/${key}.md`,
+    title: String(issue.fields.summary || '').replace(/[=\n\r]+/g, ' ').trim(),
   });
 }
 

@@ -40,6 +40,7 @@ jobs:
       ticket: ${{ steps.pick.outputs.ticket }}
       target_env: ${{ steps.pick.outputs.env }}
       branch: ${{ steps.pick.outputs.branch }}
+      title: ${{ steps.pick.outputs.title }}
     steps:
       - uses: actions/checkout@v4
       - name: Pick a ticket (read token)
@@ -292,6 +293,9 @@ jobs:
           set -e
           echo "rc=$RC" >> "$GITHUB_OUTPUT"
           if [ -s "$RUNNER_TEMP/flaky.json" ]; then
+            # Feed the report job's email card (uploaded with agent-evidence).
+            mkdir -p reports
+            cp "$RUNNER_TEMP/flaky.json" reports/flaky.json
             echo "app_defect=$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
             echo "defect_brids=$(jq -c .defectBrIds "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
             if [ "$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" = "true" ]; then
@@ -557,6 +561,13 @@ jobs:
       BRANCH: ${{ needs.intake.outputs.branch }}
     steps:
       - uses: actions/checkout@v4
+      - name: Download agent evidence (per-spec results for the email card)
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-evidence
+          path: .
       - name: Report pass
         if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result == 'success'
         run: |
@@ -662,4 +673,13 @@ jobs:
           MAIL_CC: ${{ vars.MAIL_CC }}
           TICKET: ${{ needs.intake.outputs.ticket }}
           SUMMARY_FILE: ${{ runner.temp }}/summary.md
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
         run: node scripts/email-report.cjs
