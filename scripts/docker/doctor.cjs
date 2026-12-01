@@ -27,23 +27,9 @@ const versionOf = (cmd, args, match) => {
   return m ? m[1] : out.split('\n')[0] || null;
 };
 
-// ffmpeg lives on PATH on the GitHub runners; the Playwright image bundles it
-// inside the browser cache instead (same resolution report-gif.cjs uses).
-const ffmpegPath = () => {
-  if (versionOf('ffmpeg', ['-version'], /version (\S+)/)) return 'ffmpeg';
-  const os = require('node:os');
-  for (const root of [process.env.PLAYWRIGHT_BROWSERS_PATH || '/ms-playwright', path.join(os.homedir(), '.cache/ms-playwright')]) {
-    try {
-      for (const dir of fs.readdirSync(root)) {
-        if (dir.startsWith('ffmpeg-')) {
-          const bin = path.join(root, dir, process.platform === 'win32' ? 'ffmpeg-win.exe' : 'ffmpeg-linux');
-          if (fs.existsSync(bin)) return bin;
-        }
-      }
-    } catch { /* cache root absent */ }
-  }
-  return null;
-};
+// The GIF capture needs a full ffmpeg on PATH: Playwright's bundled ffmpeg
+// cannot encode GIF (no palette filters).
+const ffmpegPath = () => (versionOf('ffmpeg', ['-version'], /version (\S+)/) ? 'ffmpeg' : null);
 
 // --- Toolbox ---------------------------------------------------------------
 const nodeMajor = Number(process.versions.node.split('.')[0]);
@@ -53,7 +39,7 @@ const pw = versionOf('npx', ['playwright', '--version'], /([\d.]+)/);
 if (pw) ok('playwright', pw); else fail('playwright', 'npx playwright --version failed');
 
 const ffmpeg = ffmpegPath();
-if (ffmpeg) ok('ffmpeg', ffmpeg === 'ffmpeg' ? 'on PATH' : `bundled at ${ffmpeg}`); else fail('ffmpeg', 'not found (dashboard GIF capture needs it)');
+if (ffmpeg) ok('ffmpeg', 'on PATH'); else fail('ffmpeg', 'not found on PATH (GIF capture needs a full ffmpeg)');
 
 const java = versionOf('java', ['-version'], /"([^"]+)"/);
 if (java) ok('java', java); else fail('java', 'not found (Allure generation needs a JRE >= 11)');

@@ -738,6 +738,10 @@ jobs:
           SHOT: '0'
           HTML_OUT: reports/dashboard-animated.html
         run: |
+          # ubuntu-26.04 runners dropped ffmpeg from the image, and
+          # Playwright's bundled ffmpeg cannot encode GIF (no palette
+          # filters), so install the real thing.
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           node scripts/report-dashboard.cjs
           node scripts/report-gif.cjs
       - name: Restore previous Allure history

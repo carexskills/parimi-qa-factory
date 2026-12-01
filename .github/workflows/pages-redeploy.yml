@@ -100,6 +100,7 @@ jobs:
           FLAKY_FILE: reports/flaky.json
           ENV_NAME: int
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           node scripts/report-dashboard.cjs
           ANIM=1 SHOT=0 HTML_OUT=reports/dashboard-animated.html node scripts/report-dashboard.cjs
           node scripts/report-gif.cjs

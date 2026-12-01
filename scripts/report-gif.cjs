@@ -54,23 +54,14 @@ if (!fs.existsSync(HTML_FILE)) {
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 1).padStart(3, '0')}.png`));
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 2).padStart(3, '0')}.png`));
 
-  // ffmpeg is on PATH on the GitHub runners; the Playwright Docker image
-  // bundles it inside the browser cache instead.
-  const ffmpeg = (() => {
-    if (!spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) return 'ffmpeg';
-    const os = require('node:os');
-    for (const root of [process.env.PLAYWRIGHT_BROWSERS_PATH || '/ms-playwright', path.join(os.homedir(), '.cache/ms-playwright')]) {
-      try {
-        for (const dir of fs.readdirSync(root)) {
-          if (dir.startsWith('ffmpeg-')) {
-            const bin = path.join(root, dir, process.platform === 'win32' ? 'ffmpeg-win.exe' : 'ffmpeg-linux');
-            if (fs.existsSync(bin)) return bin;
-          }
-        }
-      } catch { /* cache root absent */ }
-    }
-    return 'ffmpeg'; // let execFileSync report the real error
-  })();
+  // A GIF-capable ffmpeg must be on PATH: the workflows install it (the
+  // ubuntu-26.04 runner image dropped it), and Playwright's bundled ffmpeg
+  // cannot encode GIF (no palettegen/paletteuse filters).
+  if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) {
+    console.error('ffmpeg not found on PATH. Install it (apt-get install ffmpeg); the Playwright-bundled ffmpeg cannot encode GIF.');
+    process.exit(2);
+  }
+  const ffmpeg = 'ffmpeg';
   fs.mkdirSync(path.dirname(GIF_OUT), { recursive: true });
   execFileSync(ffmpeg, [
     '-y', '-framerate', String(FPS), '-i', path.join(frames, 'frame-%03d.png'),
