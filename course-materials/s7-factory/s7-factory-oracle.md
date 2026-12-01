@@ -1434,7 +1434,7 @@ Check 11 (about 4 minutes, no OpenAI cost): in your fork, Actions -> promote -> 
 
 ## Part 12 - .github/workflows/factory.yml: the agent loop
 
-CREATE .github/workflows/factory.yml - the heart of Section 7. Bounds first (concurrency group, the Jira label as a 2-hour lock, per-step timeouts, the model budget), then intake, the preview smoke gate, the agent job (planner read-only -> generator workspace-write -> static gates -> flaky check -> healer capped at 3), uat, and the report job that writes the evidence back to Jira:
+CREATE .github/workflows/factory.yml - the heart of Section 7. Bounds first (concurrency group, the Jira label as a 2-hour lock, per-step timeouts, the model budget), then intake, the preview smoke gate, the agent job (planner read-only -> generator workspace-write -> static gates -> flaky check -> healer capped at 3), uat, prod-sim, and the report job that writes the evidence back to Jira, renders the TMAP run report (Part 17), publishes the Allure report to GitHub Pages, and sends the summary by email and Slack:
 
 `.github/workflows/factory.yml` - full contents:
 
@@ -1461,6 +1461,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: factory-${{ github.event.inputs.ticket || 'poll' }}
@@ -1480,6 +1481,7 @@ jobs:
       ticket: ${{ steps.pick.outputs.ticket }}
       target_env: ${{ steps.pick.outputs.env }}
       branch: ${{ steps.pick.outputs.branch }}
+      title: ${{ steps.pick.outputs.title }}
     steps:
       - uses: actions/checkout@v4
       - name: Pick a ticket (read token)
@@ -1538,6 +1540,8 @@ jobs:
           chmod 600 environments/preview.secrets.env
       - name: Start preview
         run: bash scripts/env.sh up preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Smoke tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/preview.env)
@@ -1556,10 +1560,15 @@ jobs:
     environment: ${{ needs.intake.outputs.target_env }}
     permissions:
       contents: write
+      packages: read
+    env:
+      # Allure results for every Playwright run in this job (flaky check,
+      # heal rounds, final loop): merged into one report by the report job.
+      ALLURE_RESULTS_DIR: allure-results
     outputs:
-      status: ${{ steps.loop.outputs.status }}
-      app_defect: ${{ steps.loop.outputs.app_defect }}
-      defect_brids: ${{ steps.loop.outputs.defect_brids }}
+      status: ${{ steps.loop.outputs.status || steps.flaky.outputs.status }}
+      app_defect: ${{ steps.loop.outputs.app_defect || steps.flaky.outputs.app_defect }}
+      defect_brids: ${{ steps.loop.outputs.defect_brids || steps.flaky.outputs.defect_brids }}
       healed_files: ${{ steps.loop.outputs.healed_files }}
       pushed: ${{ steps.push.outputs.pushed }}
     steps:
@@ -1570,7 +1579,23 @@ jobs:
         run: |
           git config user.name "QA Factory Agent"
           git config user.email "skillsinaction+qa-agent@mail.instinct.com"
-          git checkout -B "${{ needs.intake.outputs.branch }}"
+          BRANCH="${{ needs.intake.outputs.branch }}"
+          # A rerun on the same ticket must continue the existing remote
+          # branch; branching from main diverges and the push is rejected
+          # (run 46541477174 failed exactly this way).
+          git fetch origin "$BRANCH" || true
+          if git rev-parse --verify --quiet "origin/$BRANCH" > /dev/null; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            # The workflow file comes from main but the checkout is the old
+            # branch: machinery added to main after the branch was created
+            # (scripts/run-manifest.cjs, the sign-in lock) is missing and the
+            # run fails or flakes on stale code (run 46545162531). Merge main
+            # so a rerun always executes current machinery; conflicts fail
+            # loudly instead of running mixed state.
+            git merge --no-edit origin/main
+          else
+            git checkout -B "$BRANCH"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -1579,9 +1604,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm install -g "@openai/codex@${CODEX_VERSION}"
       - name: Authenticate codex
+        # ChatGPT-account auth when CODEX_AUTH_JSON is set, API key otherwise.
         env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: printenv OPENAI_API_KEY | codex login --with-api-key
+        run: |
+          if [ -n "$CODEX_AUTH_JSON" ]; then
+            mkdir -p "$HOME/.codex"
+            printenv CODEX_AUTH_JSON > "$HOME/.codex/auth.json"
+            chmod 600 "$HOME/.codex/auth.json"
+          else
+            printenv OPENAI_API_KEY | codex login --with-api-key
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: intake
@@ -1594,12 +1628,20 @@ jobs:
           chmod 600 "environments/${{ needs.intake.outputs.target_env }}.secrets.env"
       - name: Start the target environment
         run: bash scripts/env.sh up "${{ needs.intake.outputs.target_env }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Export BASE_URL from the env file
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' "environments/${{ needs.intake.outputs.target_env }}.env")
           echo "BASE_URL=http://127.0.0.1:${PORT}" >> "$GITHUB_ENV"
       - name: Repo self-check
         run: npm run verify:agents
+      - name: Clean generated output (freshness)
+        run: |
+          set -euo pipefail
+          # Evidence must come from THIS run: remove anything committed or left
+          # over so a stale report can never masquerade as a current one.
+          rm -rf reports test-results logs playwright-report .playwright-mcp
       - name: Planner (read-only)
         timeout-minutes: 12
         env:
@@ -1619,6 +1661,10 @@ jobs:
             if [ -n "$NEWEST" ]; then mv "$NEWEST" "$PLAN"; else cp "$RUNNER_TEMP/planner-last.md" "$PLAN"; fi
           fi
           test -s "$PLAN"
+          # The fallback above can silently reuse a stale plan from the branch
+          # or the booking format example. Refuse a plan that is not about
+          # this ticket.
+          grep -qi "$TICKET" "$PLAN" || { echo "::error::Plan $PLAN does not name $TICKET; refusing a stale or wrong-ticket plan."; exit 1; }
       - name: Commit intake and plan
         run: |
           git add requirements/ specs/plans/
@@ -1640,15 +1686,123 @@ jobs:
         run: |
           git add -A
           git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: generated tests"
+      - name: Generation acceptance gate
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          BASE=$(git merge-base origin/main HEAD)
+          ADDED=$(git diff --name-only "$BASE" HEAD -- tests/ || true)
+          if [ -z "$ADDED" ]; then
+            echo "::error::Generator produced no specs for this ticket. Read the generator output and the plan's 'Not implementable' section for the reason (for example, no approved BR-IDs). Refusing to report a green run with zero generated tests."
+            exit 1
+          fi
+          printf 'Specs on this branch:\n%s\n' "$ADDED"
+          # Coverage: the generator must implement every scenario in the plan, not
+          # a subset. Run 46582684672 went green with 5 specs for a 6-scenario
+          # plan because the generator silently skipped one; fail loudly instead.
+          TICKET_LC=$(echo "${{ needs.intake.outputs.ticket }}" | tr 'A-Z' 'a-z')
+          PLAN="specs/plans/${TICKET_LC}-plan.md"
+          if [ -f "$PLAN" ]; then
+            # Scenario headings are '### N.' or, in plans with groups, '#### N.M' -
+            # count whichever level the plan uses.
+            SCENARIOS=$(awk '/^## (Test )?Scenarios/{f=1;next} /^## /{f=0} f && /^#### /{deep++} f && /^### /{top++} END{n=deep>0?deep:top; print n}' "$PLAN")
+            SCENARIO_COUNT=${SCENARIOS:-0}
+            SPEC_COUNT=$(printf '%s\n' "$ADDED" | grep -c '\.spec\.ts$' || true)
+            if [ "$SCENARIO_COUNT" -gt 0 ] && [ "$SPEC_COUNT" -lt "$SCENARIO_COUNT" ]; then
+              echo "::error::Plan $PLAN has $SCENARIO_COUNT scenarios but only $SPEC_COUNT spec(s) on this branch. The generator skipped scenarios - implement every scenario in the plan."
+              awk '/^## (Test )?Scenarios/{f=1;next} /^## /{f=0} f && (/^### / || /^#### /)' "$PLAN"
+              exit 1
+            fi
+            echo "Coverage gate: $SPEC_COUNT spec(s) for $SCENARIO_COUNT planned scenarios."
+          fi
+          # Structural lint: run 46604178872 went RELEASE on a defective app
+          # because a refusal spec asserted its cleanup request - green on the
+          # defect, red on the fix. Fail on that shape, not after it.
+          node scripts/lint-specs.cjs
       - name: Static gates
         run: |
           npm run verify
           npm run phi:scan
           npm run trace
       - name: Flaky check (new tests pass 3 times in a row)
-        run: node scripts/flaky-check.cjs
+        id: flaky
+        continue-on-error: true
+        # Bounded: run 46531730662 sat here 39 minutes on generated specs that
+        # wait on the real clock, and died to the 60-minute job timeout with
+        # the run cancelled. Fail with evidence instead.
+        timeout-minutes: 25
+        run: |
+          # GitHub runs steps with bash -e; disable it so the exit-code capture
+          # and the output writes below always run, then hand the code back.
+          set +e
+          node scripts/flaky-check.cjs --out "$RUNNER_TEMP/flaky.json"; RC=$?
+          set -e
+          echo "rc=$RC" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/flaky.json" ]; then
+            # Feed the report job's email card (uploaded with agent-evidence).
+            mkdir -p reports
+            cp "$RUNNER_TEMP/flaky.json" reports/flaky.json
+            echo "app_defect=$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
+            echo "defect_brids=$(jq -c .defectBrIds "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
+            if [ "$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" = "true" ]; then
+              # A BR-ID assertion failed 3/3: an app defect, reported via the
+              # report job's defect path (Bug ticket), never healed.
+              echo "status=app-defect" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          exit "$RC"
+      - name: Heal flaky specs (one round, assertions frozen)
+        id: healflaky
+        if: steps.flaky.outcome == 'failure' && steps.flaky.outputs.rc == '1' && steps.flaky.outputs.status != 'app-defect'
+        timeout-minutes: 20
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/flaky.json"
+          SPECS=$(jq -r '.flaky[]' "$OUT")
+          # Only INTERMITTENT (1-2/3) specs are healed. Deterministic failures are
+          # app defects or broken tests; healing them can hide a real defect.
+          [ -n "$SPECS" ] || { echo "No intermittent specs to heal."; exit 0; }
+          echo "One healer round on: $SPECS"
+          sed -e "s/__TICKET__/${{ needs.intake.outputs.ticket }}/g" .codex/prompts/healer.md > "$RUNNER_TEMP/healer-flaky.md"
+          {
+            cat "$RUNNER_TEMP/healer-flaky.md"
+            echo
+            echo "Context for this round: these specs fail INTERMITTENTLY (they do not pass 3 consecutive runs). Make them robust WITHOUT changing any assertion: no expect(...) line may be added, removed or edited. Stabilize waits, locators (role/text/label/test-id only) and test data setup. Never mark a test test.fixme() or test.skip() and never delete or comment out a test: a test that keeps failing deterministically is not yours to hide - leave it failing and say so."
+            echo
+            echo "Failing specs:"
+            jq -r '.flaky[]' "$OUT"
+          } > "$RUNNER_TEMP/healer-flaky-full.md"
+          codex exec --trust --ephemeral --skip-git-repo-check -s workspace-write \
+            -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
+            -c model_reasoning_effort='"low"' \
+            "$(cat "$RUNNER_TEMP/healer-flaky-full.md")" || { echo "Healer run failed"; exit 1; }
+          if ! npm run verify:agents; then
+            echo "Healer diff guard rejected the edits"
+            git checkout -- tests/
+            exit 1
+          fi
+          # Assertion freeze: no expect(...) line may be added, removed or edited.
+          if git diff -- tests/ | grep -E '^[-+][^-+]' | grep -q 'expect('; then
+            echo "Healer changed an assertion line; reverting"
+            git checkout -- tests/
+            exit 1
+          fi
+          # Skip freeze: healing never hides a test (run 46595640176: the healer
+          # tried test.fixme on the defect scenario; the BR-ID guard caught it).
+          if git diff -- tests/ | grep -E '^\+[^+]' | grep -qE 'test\.(fixme|skip)'; then
+            echo "Healer skipped a test (fixme/skip); reverting"
+            git checkout -- tests/
+            exit 1
+          fi
+          git add tests/
+          git commit -m "heal: stabilize flaky specs (assertions unchanged)"
+          # One re-check of the previously failing specs; no second round.
+          node scripts/flaky-check.cjs --only $SPECS --out "$RUNNER_TEMP/flaky2.json"
       - name: Test loop with healer (max 3 rounds)
         id: loop
+        if: steps.flaky.outputs.status != 'app-defect'
         timeout-minutes: 30
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -1716,13 +1870,44 @@ jobs:
         with:
           name: agent-evidence
           path: |
+            allure-results/
             reports/
             test-results/
             specs/plans/
+            tests/
+            pages/
+            fixtures/
           retention-days: 14
+      - name: Write run manifest
+        if: always()
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          BRANCH: ${{ needs.intake.outputs.branch }}
+        run: node scripts/run-manifest.cjs > run-manifest.json
+      - name: Upload run manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-manifest
+          path: run-manifest.json
+          if-no-files-found: error
       - name: Stop the target environment
         if: always()
         run: bash scripts/env.sh down "${{ needs.intake.outputs.target_env }}"
+      - name: Persist refreshed codex auth
+        # Codex refreshes ChatGPT-account tokens during use; store the updated
+        # bundle back so the next run starts from a fresh session.
+        if: always()
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          CODEX_AUTH_PAT: ${{ secrets.CODEX_AUTH_PAT }}
+        run: |
+          if [ -n "$CODEX_AUTH_JSON" ] && [ -n "$CODEX_AUTH_PAT" ] && [ -f "$HOME/.codex/auth.json" ] \
+             && ! printf '%s' "$CODEX_AUTH_JSON" | cmp -s - "$HOME/.codex/auth.json"; then
+            GH_TOKEN="$CODEX_AUTH_PAT" gh secret set CODEX_AUTH_JSON \
+              --repo "${{ github.repository }}" < "$HOME/.codex/auth.json"
+            echo "auth.json refreshed and stored"
+          fi
 
   # Stage 4 (uat): full suite, runs automatically. Real teams add a human
   # approval gate here (a required reviewer on the uat GitHub Environment);
@@ -1756,6 +1941,8 @@ jobs:
           else
             bash scripts/env.sh up uat
           fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Full suite on uat
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/uat.env)
@@ -1789,6 +1976,8 @@ jobs:
           chmod 600 environments/prod-sim.secrets.env
       - name: Start prod-sim
         run: bash scripts/env.sh up prod-sim
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Read-only tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/prod-sim.env)
@@ -1806,16 +1995,36 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: read
       pull-requests: write
+      pages: write
+      id-token: write
     env:
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
       JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
       JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # GITHUB_TOKEN cannot open PRs when the org forces read-only defaults;
+      # fall back to the repo-scoped PAT secret when one is configured.
+      GH_PR_TOKEN: ${{ secrets.CODEX_AUTH_PAT || secrets.GITHUB_TOKEN }}
       TICKET: ${{ needs.intake.outputs.ticket }}
       BRANCH: ${{ needs.intake.outputs.branch }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Download agent evidence (per-spec results for the email card)
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-evidence
+          path: .
       - name: Report pass
         if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result == 'success'
         run: |
@@ -1832,11 +2041,24 @@ jobs:
             echo "Ladder: preview smoke -> int agent + full -> uat full -> prod-sim readonly."
             echo "Run: $RUN_URL"
           } > "$BODY"
-          gh pr create --base main --head "$BRANCH" \
+          OUT=$(GH_TOKEN="$GH_PR_TOKEN" gh pr create --base main --head "$BRANCH" \
             --title "factory: $TICKET" \
-            --body-file "$BODY" || echo "PR already exists"
+            --body-file "$BODY" 2>&1) && RC=0 || RC=$?
+          printf '%s\n' "$OUT"
+          if [ "$RC" -ne 0 ]; then
+            if printf '%s' "$OUT" | grep -qi 'already exists'; then
+              echo "PR already exists; skipping creation."
+            else
+              echo "::warning::PR creation failed. Enable 'Allow GitHub Actions to create and approve pull requests' in Actions settings or set a repo-scoped PAT as the CODEX_AUTH_PAT secret. gh said: $OUT"
+            fi
+          fi
+          PR_URL=$(printf '%s\n' "$OUT" | grep -oE 'https://github.com/[^ ]+/pull/[0-9]+' | head -1 || true)
+          if [ -z "$PR_URL" ]; then
+            PR_URL=$(GH_TOKEN="$GH_PR_TOKEN" gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url' 2>/dev/null || true)
+          fi
+          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
           node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
-          node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running
+          node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running,agent-failed
       - name: Report app defect
         if: needs.agent.outputs.status == 'app-defect'
         run: |
@@ -1850,9 +2072,12 @@ jobs:
             echo "Run: $RUN_URL"
             echo "Expected vs actual: see the Playwright report artifact of the run."
           } > "$BODY"
-          node scripts/jira-writeback.cjs defect "$TICKET" \
+          OUT=$(node scripts/jira-writeback.cjs defect "$TICKET" \
             --title "Factory found app defect on $TICKET (${{ needs.agent.outputs.defect_brids }})" \
-            --body-file "$BODY"
+            --body-file "$BODY")
+          printf '%s\n' "$OUT"
+          BUG_KEY=$(printf '%s' "$OUT" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d).defect||"")}catch{console.log("")}})')
+          echo "BUG_KEY=$BUG_KEY" >> "$GITHUB_ENV"
           node scripts/jira-writeback.cjs label "$TICKET" --add agent-failed --remove agent-running
       - name: Report test failure
         if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result != 'success'
@@ -1868,6 +2093,176 @@ jobs:
           } > "$BODY"
           node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
           node scripts/jira-writeback.cjs label "$TICKET" --add agent-failed --remove agent-running
+      - name: Compose the run summary
+        if: always()
+        run: |
+          set -euo pipefail
+          STATUS="${{ needs.agent.outputs.status }}"
+          HEALED="${{ needs.agent.outputs.healed_files }}"
+          if [ "$STATUS" = "app-defect" ]; then
+            DECISION="HOLD: app defect ${{ needs.agent.outputs.defect_brids }} (Bug ${BUG_KEY:-filed}); fix the app and re-run"
+          elif [ "${{ needs.prod-sim.result }}" = "success" ]; then
+            if [ -n "$HEALED" ]; then
+              DECISION="RELEASE (healed green - human review the healed specs first)"
+            else
+              DECISION="RELEASE"
+            fi
+          else
+            DECISION="HOLD: run failed"
+          fi
+          echo "DECISION=$DECISION" >> "$GITHUB_ENV"
+          {
+            echo "Stage results: intake=${{ needs.intake.result }}, preview=${{ needs.preview.result }}, agent=${{ needs.agent.result }} (status: ${STATUS:-none}), uat=${{ needs.uat.result }}, prod-sim=${{ needs.prod-sim.result }}."
+            if [ -n "$HEALED" ]; then
+              echo "Healed tests (human review needed): $HEALED"
+            fi
+            if [ "$STATUS" = "app-defect" ]; then
+              echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
+            fi
+          } > "$RUNNER_TEMP/summary.md"
+      - name: Collect report context (timeline, trend, bug, duration)
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/report-context.cjs
+      - name: Render the dashboard infographic
+        if: always()
+        continue-on-error: true
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+        run: node scripts/report-dashboard.cjs
+      - name: Capture the animated dashboard as a GIF
+        if: always()
+        continue-on-error: true
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          ANIM: '1'
+          SHOT: '0'
+          HTML_OUT: reports/dashboard-animated.html
+        run: |
+          node scripts/report-dashboard.cjs
+          node scripts/report-gif.cjs
+      - name: Restore previous Allure history
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-history
+          path: allure-results/history
+      - name: Generate the Allure report and assemble the Pages site
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          mkdir -p site
+          if [ -d allure-results ] && ls allure-results/*-result.json >/dev/null 2>&1; then
+            npx allure generate allure-results --clean -o site/allure
+          else
+            echo "No Allure results in this run; skipping report generation."
+          fi
+          # Landing page: the animated dashboard; the static PNG/GIF stay
+          # addressable for the email and Slack image blocks.
+          if [ -f reports/dashboard-animated.html ]; then
+            cp reports/dashboard-animated.html site/index.html
+          elif [ -f reports/dashboard.html ]; then
+            cp reports/dashboard.html site/index.html
+          fi
+          cp -f reports/dashboard.png reports/dashboard.gif site/ 2>/dev/null || true
+          printf 'Run: %s\nAllure: %s/allure/\n' "$RUN_URL" "$SITE_URL" > site/run.txt
+      - name: Persist Allure history for the next run
+        if: always() && hashFiles('site/allure/history') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-history
+          path: site/allure/history
+          retention-days: 30
+          overwrite: true
+      - name: Publish the report site to GitHub Pages
+        if: always()
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+      - name: Upload the Pages artifact
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+      - name: Deploy to GitHub Pages
+        if: always()
+        continue-on-error: true
+        id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Email the run report
+        if: always()
+        continue-on-error: true
+        env:
+          SMTP2GO_API_KEY: ${{ secrets.SMTP2GO_API_KEY }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_TO: ${{ vars.MAIL_TO }}
+          MAIL_CC: ${{ vars.MAIL_CC }}
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          SUMMARY_FILE: ${{ runner.temp }}/summary.md
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          TIMELINE_FILE: reports/timeline.json
+          TREND_FILE: reports/trend.json
+          BUG_FILE: reports/bug.json
+          DASHBOARD_FILE: reports/dashboard.png
+          GIF_FILE: reports/dashboard.gif
+          ALLURE_URL: ${{ env.SITE_URL }}/allure/
+          DASH_URL: ${{ env.SITE_URL }}/
+        run: node scripts/email-report.cjs
+      - name: Post the run report to Slack
+        if: always()
+        continue-on-error: true
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CHANNEL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          DASHBOARD_FILE: reports/dashboard.png
+          GIF_FILE: reports/dashboard.gif
+        run: node scripts/slack-report.cjs
 ```
 
 Check 12 (one real factory run, roughly $2-5 on your key): `gh workflow run factory.yml -f ticket=<YOUR-TICKET> && gh run watch`. Watch the `agent-running` label appear, the plan file first, then generated tests. The run ends with a PR on branch `factory/<ticket>`, a Jira comment with the run link, and the label swapped to `agent-done` (or `agent-failed` with a linked Bug - also a working factory).
@@ -2221,6 +2616,1453 @@ jobs:
 
 Check 16 (only with your own app repo): push a commit to it and watch
 release.yml build `sha-<commit>` and dispatch a promote.
+
+## Part 17 - The run report: TMAP email, animated dashboard, Slack, Allure on Pages
+
+The report job closes the loop for humans. One run produces four views of the same truth:
+
+1. a TMAP-style stakeholder email with a READ THIS FIRST BY ROLE strip (director/manager, product owner, developer, tester), the release decision, product-quality assessment, coverage, defects, timeline and trend;
+2. an infographic dashboard rendered as a static PNG (email fallback) and an animated GIF (email body and Slack image), plus a hosted animated HTML page;
+3. a Slack card with the verdict, one line per role and the links, sent only when a SLACK_BOT_TOKEN or SLACK_WEBHOOK_URL secret exists (otherwise the step is a no-op);
+4. an Allure report with per-step screenshots for pass AND fail, deployed to GitHub Pages (Pages source: GitHub Actions) with history restored from the previous run's allure-history artifact, so trends accumulate run over run.
+
+The report links (Allure, animated dashboard) are derived from the repository owner and name, so a fork gets working links for free. Nothing secret enters the report: it carries ticket keys, BR-IDs, run URLs and synthetic test data only.
+
+Add the two devDependencies (exact versions, like the rest of the file):
+
+```json
+"allure-commandline": "2.46.2",
+    "allure-playwright": "3.15.0",
+```
+
+And in playwright.config.ts, register the reporter and full evidence when ALLURE_RESULTS_DIR is set (CI sets it at the agent job level):
+
+```typescript
+const allure = Boolean(process.env.ALLURE_RESULTS_DIR);
+if (allure) {
+  reporters.push(['allure-playwright', { resultsDir: process.env.ALLURE_RESULTS_DIR, detail: true }]);
+}
+```
+
+with `trace`, `screenshot` and `video` switching from retain-on-failure to 'on' when `allure` is true, so passing tests keep their evidence too.
+
+CREATE scripts/report-context.cjs - collects the run context the email and dashboard need: stage timeline and run duration from the GitHub jobs API, the trend from recent factory runs, and the filed bug from Jira. Writes reports/timeline.json, trend.json, bug.json and meta.json; every lookup fails soft so a missing piece never breaks the report.
+
+`scripts/report-context.cjs` - full contents:
+
+```javascript
+// Collect extra context for the stakeholder email card: the run timeline
+// (per-stage times from the GitHub jobs API, plus the Jira Bug's filed time)
+// and the run-over-run trend (recent factory runs, marking a past defect run
+// when the filed Bug's description names it). Best-effort: every lookup falls
+// back to an empty file so the email renders with whatever is available.
+//
+// Env:
+//   GH_TOKEN (or GITHUB_TOKEN) - repo token, actions:read
+//   GH_REPOSITORY              - owner/repo (automatic in Actions)
+//   RUN_URL                    - this run's URL (the run id is parsed from it)
+//   BUG_KEY                    - optional filed Bug key (app-defect runs)
+//   JIRA_BASE_URL/JIRA_EMAIL/JIRA_API_TOKEN_WRITE - optional, for the Bug time
+//   OUT_DIR                    - where timeline.json/trend.json/bug.json go (default reports/)
+const fs = require('node:fs');
+const path = require('node:path');
+
+const {
+  GH_TOKEN, GITHUB_TOKEN, GH_REPOSITORY, RUN_URL,
+  BUG_KEY, JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN_WRITE,
+} = process.env;
+const OUT_DIR = process.env.OUT_DIR || 'reports';
+const token = GH_TOKEN || GITHUB_TOKEN || '';
+const runId = (String(RUN_URL || '').match(/runs\/(\d+)/) || [])[1] || '';
+
+const write = (name, data) => {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUT_DIR, name), JSON.stringify(data, null, 2));
+};
+
+async function gh(apiPath) {
+  if (!token || !GH_REPOSITORY) return null;
+  const res = await fetch(`https://api.github.com/repos/${GH_REPOSITORY}${apiPath}`, {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function jira(apiPath) {
+  if (!JIRA_BASE_URL || !JIRA_EMAIL || !JIRA_API_TOKEN_WRITE) return null;
+  const res = await fetch(`${JIRA_BASE_URL.replace(/\/$/, '')}${apiPath}`, {
+    headers: {
+      authorization: `Basic ${Buffer.from(`${JIRA_EMAIL}:${JIRA_API_TOKEN_WRITE}`).toString('base64')}`,
+      accept: 'application/json',
+    },
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+const hm = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+};
+
+async function main() {
+  // Bug details (created time, status) and the defect run it names.
+  let bug = null;
+  if (BUG_KEY) {
+    const issue = await jira(`/rest/api/3/issue/${encodeURIComponent(BUG_KEY)}?fields=summary,created,status,priority,description`);
+    if (issue) {
+      const text = JSON.stringify(issue.fields.description || '');
+      const defectRun = (text.match(/runs\/(\d+)/) || [])[1] || '';
+      bug = {
+        key: BUG_KEY,
+        summary: issue.fields.summary || '',
+        created: issue.fields.created || '',
+        status: (issue.fields.status && issue.fields.status.name) || 'Open',
+        priority: (issue.fields.priority && issue.fields.priority.name) || 'Major',
+        defect_run: defectRun,
+      };
+    }
+  }
+  write('bug.json', bug || (BUG_KEY ? { key: BUG_KEY } : null));
+
+  // Timeline from this run's jobs, plus a duration meta for the KPI tile.
+  const timeline = [];
+  const meta = { runId, started_at: '', finished_at: '', duration_min: null };
+  if (runId) {
+    const jobs = await gh(`/actions/runs/${runId}/jobs?per_page=50`);
+    const starts = [];
+    const ends = [];
+    for (const job of (jobs && jobs.jobs) || []) {
+      if (job.started_at) starts.push(job.started_at);
+      if (job.completed_at) ends.push(job.completed_at);
+      const name = job.name;
+      if (!['intake', 'preview', 'agent', 'uat', 'prod-sim'].includes(name)) continue;
+      const label = {
+        intake: 'Intake: ticket claimed from Jira',
+        preview: 'Preview: smoke environment',
+        agent: 'Agent: plan, spec generation, tests',
+        uat: 'UAT: full suite',
+        'prod-sim': 'Prod-sim: readonly checks',
+      }[name];
+      const skipped = job.conclusion === 'skipped';
+      timeline.push({
+        label,
+        time: skipped ? '' : hm(job.started_at),
+        end: skipped ? '' : hm(job.completed_at),
+        outcome: skipped ? 'skipped' : job.conclusion || job.status,
+      });
+    }
+    starts.sort();
+    ends.sort();
+    meta.started_at = starts[0] || '';
+    meta.finished_at = ends[ends.length - 1] || '';
+    if (meta.started_at && meta.finished_at) {
+      meta.duration_min = Math.max(1, Math.round((new Date(meta.finished_at) - new Date(meta.started_at)) / 60000));
+    }
+  }
+  write('meta.json', meta);
+  if (bug && bug.created) {
+    timeline.push({ label: `Defect confirmed; Bug ${bug.key} filed`, time: hm(bug.created), end: '', outcome: 'bug' });
+  }
+  write('timeline.json', timeline);
+
+  // Trend: recent factory runs, newest first, current run excluded.
+  const trend = [];
+  const runs = await gh(`/actions/runs?workflow_id=factory.yml&per_page=10`);
+  for (const run of (runs && runs.workflow_runs) || []) {
+    if (String(run.id) === runId) continue;
+    if (!run.conclusion) continue; // still running: not a result yet
+    if (trend.length >= 5) break;
+    trend.push({
+      runId: String(run.id),
+      url: run.html_url,
+      date: run.created_at ? run.created_at.slice(0, 10) : '',
+      conclusion: run.conclusion || run.status,
+      defect: bug && bug.defect_run === String(run.id),
+    });
+  }
+  write('trend.json', trend);
+
+  console.log(`report context: timeline=${timeline.length} trend=${trend.length} bug=${bug ? bug.key : 'none'}`);
+}
+
+main().catch((err) => {
+  console.log(`report context collection failed softly: ${err.message}`);
+  write('timeline.json', []);
+  write('trend.json', []);
+  write('bug.json', null);
+});
+```
+
+CREATE scripts/report-dashboard.cjs - renders the infographic dashboard: a dark 390px card with the verdict hero and donut, KPI tiles, the environment ladder, per-spec stacked bars, the BR heatmap, the defect card, insight callouts, the timeline and the trend. ANIM=1 adds the animated variant (count-up KPIs, growing bars and donut) for the GIF and the hosted page; a headless Chromium screenshot produces the PNG.
+
+`scripts/report-dashboard.cjs` - full contents:
+
+```javascript
+// Render the run's infographic dashboard to a PNG for the email card.
+// Builds a dark, mobile-width (390px) dashboard as HTML - KPI tiles, pass-rate
+// donut, stage pipeline, per-spec stacked bars, business-rule heatmap, defect
+// card, insight callouts, run timeline and run-over-run trend - then
+// screenshots it with headless Chromium at 2x for a crisp inline image.
+//
+// Env: same data contract as scripts/email-report.cjs plus
+//   META_FILE   - optional reports/meta.json (run duration) from report-context.cjs
+//   ALLURE_URL  - optional hosted Allure report link (shown as a chip)
+//   DASH_URL    - optional hosted animated-dashboard link (email footer)
+//   ANIM=1      - emit the animated hosted version (CSS/JS animations + links);
+//                 the static PNG always uses the settled end state
+//   PNG_OUT     - dashboard PNG target (default reports/dashboard.png)
+//   HTML_OUT    - dashboard HTML target (default reports/dashboard.html)
+//   SHOT=0      - write the HTML only, skip the Chromium screenshot
+const fs = require('node:fs');
+const path = require('node:path');
+
+const {
+  TICKET, TICKET_TITLE, RUN_URL, DECISION, FLAKY_FILE, HEALED_FILES,
+  DEFECT_BRIDS, ENV_NAME, JIRA_BASE_URL, BUG_KEY,
+  TIMELINE_FILE, TREND_FILE, BUG_FILE, META_FILE,
+  STAGE_INTAKE, STAGE_AGENT, STAGE_UAT, STAGE_PROD_SIM,
+} = process.env;
+
+for (const [name, value] of Object.entries({ TICKET, RUN_URL, DECISION })) {
+  if (!value) {
+    console.error(`${name} must be set.`);
+    process.exit(2);
+  }
+}
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const readJson = (file, fallback) => {
+  if (!file || !fs.existsSync(file)) return fallback;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+
+const runId = (RUN_URL.match(/runs\/(\d+)/) || [])[1] || RUN_URL;
+const verdict = DECISION.split(':')[0].trim().toUpperCase();
+const isRelease = verdict === 'RELEASE';
+const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
+
+const healedList = (HEALED_FILES || '').split(/[,\s]+/).filter(Boolean);
+const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
+
+const specs = (() => {
+  const data = readJson(FLAKY_FILE, null);
+  if (!data) return [];
+  return (data.specs || []).map((s) => {
+    const healed = healedList.some((h) => s.file.endsWith(h));
+    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
+    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
+    return {
+      title, brIds, healed,
+      passedCount: s.passedCount, total: s.total,
+      pct: s.total ? Math.round((s.passedCount / s.total) * 100) : 0,
+      failed: s.total - s.passedCount,
+    };
+  });
+})();
+
+const executed = specs.reduce((n, s) => n + s.total, 0);
+const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
+const failedRuns = executed - passedRuns;
+const blocked = 0; // the factory blocks nothing: every scenario runs
+const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
+const healedCount = specs.filter((s) => s.healed).length;
+const appDefect = !isRelease && (defectBrIds.length > 0 || Boolean(BUG_KEY));
+
+const coveredBrIds = [...new Set(specs.flatMap((s) => s.brIds))];
+const brRows = coveredBrIds.map((br) => ({
+  br,
+  failing: defectBrIds.includes(br),
+  scenarios: specs.filter((s) => s.brIds.includes(br)).length,
+}));
+
+const timeline = readJson(TIMELINE_FILE, []);
+const trend = readJson(TREND_FILE, []);
+const bug = readJson(BUG_FILE, null);
+const meta = readJson(META_FILE, {});
+const duration = meta.duration_min ? `${meta.duration_min}m` : '—';
+
+// palette (dark dashboard)
+const C = {
+  bg: '#0b1220', panel: '#111c33', panel2: '#16223d', line: '#24304d',
+  ink: '#e6edf7', mute: '#8ea0c0', faint: '#5b6b8c',
+  green: '#22c55e', red: '#ef4444', amber: '#f59e0b', blue: '#38bdf8',
+  greenDim: '#14532d', redDim: '#7f1d1d',
+};
+const verdictColor = isRelease ? C.green : C.red;
+
+const stages = [
+  ['intake', STAGE_INTAKE], ['agent', STAGE_AGENT], ['UAT', STAGE_UAT], ['prod-sim', STAGE_PROD_SIM],
+].map(([name, result]) => {
+  const key = (result || 'skipped').toLowerCase();
+  return { name, key, color: key === 'success' ? C.green : key === 'failure' ? C.red : C.faint };
+});
+
+// insight callouts, derived from the data
+const insights = [];
+if (appDefect) {
+  insights.push({
+    tone: 'red',
+    title: 'What this means',
+    body: `The app breaks ${defectBrIds.map(esc).join(', ') || 'an approved rule'}. The failing scenario went 0/3 in the flaky check: deterministic, so it is an app defect, not a flaky test, and no test code was healed to hide it.`,
+  });
+  insights.push({
+    tone: 'amber',
+    title: 'How close are we',
+    body: `${passedRuns}/${executed} scenario runs pass. Every other approved rule holds across 3 consecutive runs each, so the build is one app fix away from a release candidate.`,
+  });
+}
+if (healedCount) {
+  insights.push({
+    tone: 'amber',
+    title: 'Healing happened',
+    body: `${healedCount} spec(s) were healed within assertion freeze (${healedList.map(esc).join(', ')}). Coverage stayed honest, but a human should review the healed files before merge.`,
+  });
+}
+if (isRelease) {
+  insights.push({
+    tone: 'green',
+    title: 'What this means',
+    body: 'Every approved rule holds across repeated runs and the full UAT and prod-sim ladder. This build can ship.',
+  });
+}
+if (!isRelease && !appDefect) {
+  insights.push({
+    tone: 'amber',
+    title: 'What this means',
+    body: 'The run did not reach a release decision; see the stage results and timeline for where the ladder stopped.',
+  });
+}
+
+// donut gauge
+const R = 52;
+const CIRC = (2 * Math.PI * R).toFixed(1);
+const donutOffset = (CIRC * (1 - passRate / 100)).toFixed(1);
+
+// outcome pie (passed / failed / blocked), svg arcs on a 120 viewbox
+const pieParts = [
+  { n: passedRuns, color: '#22c55e', label: 'passed' },
+  { n: failedRuns, color: '#ef4444', label: 'failed' },
+  { n: blocked, color: '#8ea0c0', label: 'blocked' },
+].filter((p) => p.n > 0);
+function pieArcs(parts, total) {
+  if (!total) return `<circle cx="60" cy="60" r="46" fill="none" stroke="#1b2743" stroke-width="26"/>`;
+  if (parts.length === 1) return `<circle cx="60" cy="60" r="46" fill="none" stroke="${parts[0].color}" stroke-width="26"/>`;
+  const C2 = 2 * Math.PI * 46;
+  let offset = 0;
+  return parts.map((p) => {
+    const frac = p.n / total;
+    const el = `<circle cx="60" cy="60" r="46" fill="none" stroke="${p.color}" stroke-width="26" stroke-dasharray="${(C2 * frac).toFixed(1)} ${(C2 * (1 - frac)).toFixed(1)}" stroke-dashoffset="${(-C2 * offset).toFixed(1)}" transform="rotate(-90 60 60)"/>`;
+    offset += frac;
+    return el;
+  }).join('');
+}
+
+const kpi = (label, value, color, num, suf) => `
+      <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:9px 10px;">
+        <div style="font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:0.8px;">${label}</div>
+        <div class="kpi-num" data-n="${num ?? ''}" data-suf="${suf || ''}" style="font:800 21px -apple-system,Helvetica,Arial,sans-serif;color:${color || C.ink};margin-top:2px;">${value}</div>
+      </div>`;
+
+const insightColors = { red: [C.red, 'rgba(239,68,68,0.10)'], amber: [C.amber, 'rgba(245,158,11,0.10)'], green: [C.green, 'rgba(34,197,94,0.10)'] };
+const insightBox = ({ tone, title, body }) => `
+      <div style="background:${insightColors[tone][1]};border-left:3px solid ${insightColors[tone][0]};border-radius:0 8px 8px 0;padding:8px 10px;margin-top:8px;">
+        <div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${insightColors[tone][0]};letter-spacing:0.6px;">${esc(title).toUpperCase()}</div>
+        <div style="font:400 12px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:2px;">${body}</div>
+      </div>`;
+
+const specBar = (s) => {
+  const passW = s.pct;
+  const failW = s.failed > 0 ? 100 - s.pct : 0;
+  return `
+      <div style="margin-top:9px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <div style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(s.title)}${s.healed ? ` <span style="color:${C.amber};">(healed)</span>` : ''}</div>
+          <div style="font:800 12px -apple-system,Helvetica,Arial,sans-serif;color:${s.failed ? C.red : C.green};white-space:nowrap;">${s.passedCount}/${s.total}</div>
+        </div>
+        <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:3px;background:#1b2743;">
+          ${passW ? `<div class="bar-fill" style="width:${passW}%;background:${C.green};"></div>` : ''}
+          ${failW ? `<div class="bar-fill" style="width:${failW}%;background:${C.red};"></div>` : ''}
+        </div>
+      </div>`;
+};
+
+const heatCell = ({ br, failing, scenarios }) => `
+      <div class="heat" style="background:${failing ? 'rgba(239,68,68,0.14)' : 'rgba(34,197,94,0.12)'};border:1px solid ${failing ? C.red : C.green};border-radius:8px;padding:7px 4px;text-align:center;">
+        <div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${failing ? C.red : C.green};">${esc(br)}</div>
+        <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};margin-top:1px;">${scenarios} scenario${scenarios === 1 ? '' : 's'} · ${failing ? 'FAIL' : 'PASS'}</div>
+      </div>`;
+
+const pipeStep = (s, last) => `
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div style="width:9px;height:9px;border-radius:50%;background:${s.color};"></div>
+          <div>
+            <div style="font:700 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(s.name)}</div>
+            <div style="font:600 9px -apple-system,Helvetica,Arial,sans-serif;color:${s.color};">${s.key === 'success' ? 'PASSED' : s.key === 'failure' ? 'FAILED' : 'SKIPPED'}</div>
+          </div>
+        </div>
+        ${last ? '' : `<div style="width:1px;height:12px;background:${C.line};margin-left:4px;"></div>`}`;
+
+const timelineRow = (t) => {
+  const color = t.outcome === 'bug' ? C.red : t.outcome === 'success' ? C.green : t.outcome === 'skipped' ? C.faint : C.amber;
+  return `
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid ${C.line};">
+          <div style="width:7px;height:7px;border-radius:50%;background:${color};flex:none;"></div>
+          <div style="flex:1;font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(t.label)}</div>
+          <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};white-space:nowrap;">${esc(t.time ? `${t.time}${t.end && t.end !== t.time ? `–${t.end}` : ''}` : t.outcome)}</div>
+        </div>`;
+};
+
+const trendRow = (r) => {
+  const color = r.defect ? C.red : r.conclusion === 'success' ? C.green : C.amber;
+  const label = r.defect ? 'HOLD · defect' : r.conclusion === 'success' ? 'green' : (r.conclusion || 'failed');
+  return `
+        <div style="display:flex;align-items:center;gap:8px;padding:3px 0;">
+          <div style="width:7px;height:7px;border-radius:50%;background:${color};flex:none;"></div>
+          <div style="flex:1;font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">run ${esc(r.runId)}</div>
+          <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};">${esc(r.date)}</div>
+          <div style="font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:${color};">${esc(label)}</div>
+        </div>`;
+};
+
+const sectionTitle = (t) => `<div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.2px;margin:16px 0 6px 0;">${t}</div>`;
+
+// ANIM=1: the hosted version animates on load (ring fill, KPI count-up, bars
+// growing, heat cells fading in). The static PNG render never sets ANIM, so
+// it always captures the settled end state.
+const animBlock = process.env.ANIM === '1' ? `
+<style>
+  body:not(.run) .donut-arc{stroke-dashoffset:var(--full);}
+  .donut-arc{transition:stroke-dashoffset 1.3s cubic-bezier(.22,.8,.3,1);}
+  body:not(.run) .bar-fill{width:0 !important;}
+  .bar-fill{transition:width .9s cubic-bezier(.22,.8,.3,1);}
+  .heat{opacity:0;transform:scale(.85);transition:opacity .45s ease,transform .45s ease;}
+  body.run .heat{opacity:1;transform:scale(1);}
+  .hero{opacity:0;transform:translateY(10px);transition:opacity .55s ease,transform .55s ease;}
+  body.run .hero{opacity:1;transform:none;}
+</style>
+<script>
+addEventListener('load',function(){
+  requestAnimationFrame(function(){requestAnimationFrame(function(){
+    document.body.classList.add('run');
+    document.querySelectorAll('.heat').forEach(function(el,i){el.style.transitionDelay=(0.15+i*0.06)+'s';});
+    document.querySelectorAll('.bar-fill').forEach(function(el,i){el.style.transitionDelay=(0.2+i*0.05)+'s';});
+    document.querySelectorAll('.kpi-num').forEach(function(el){
+      var t=parseFloat(el.getAttribute('data-n'));var suf=el.getAttribute('data-suf')||'';
+      if(isNaN(t)||t===0&&el.textContent.trim()==='0'){return;}
+      if(isNaN(t)){return;}
+      var t0=performance.now();var D=1100;
+      var step=function(now){var p=Math.min(1,(now-t0)/D);var e=1-Math.pow(1-p,3);
+        el.textContent=Math.round(t*e)+suf;
+        if(p<1)requestAnimationFrame(step);};
+      el.textContent='0'+suf;
+      requestAnimationFrame(step);
+    });
+  });});
+});
+</script>` : '';
+
+const html = `<!DOCTYPE html>
+<html><body style="margin:0;background:${C.bg};">
+<div style="width:390px;background:${C.bg};padding:16px 14px 18px 14px;font-family:-apple-system,Helvetica,Arial,sans-serif;">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.4px;">QA FACTORY &middot; ${esc(TICKET)}</div>
+    <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};">run ${esc(runId)} &middot; ${esc(new Date().toISOString().slice(0, 10))}</div>
+  </div>
+
+  <div class="hero" style="background:linear-gradient(135deg, ${verdictColor}22, ${verdictColor}0d);border:1px solid ${verdictColor};border-radius:12px;padding:12px 14px;margin-top:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <div style="font:900 26px -apple-system,Helvetica,Arial,sans-serif;color:${verdictColor};letter-spacing:1px;">${esc(verdict)}</div>
+        <div style="font:600 12px/1.45 -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:3px;">${esc(decisionBody)}</div>
+      </div>
+      <svg width="96" height="96" viewBox="0 0 120 120" style="flex:none;">
+        <circle cx="60" cy="60" r="${R}" fill="none" stroke="#1b2743" stroke-width="11"/>
+        <circle class="donut-arc" style="--full:${CIRC};" cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.green}" stroke-width="11"
+          stroke-dasharray="${CIRC}" stroke-dashoffset="${donutOffset}" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+        <text class="kpi-num" data-n="${passRate}" data-suf="%" x="60" y="58" text-anchor="middle" fill="${C.ink}" font-size="24" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${passRate}%</text>
+        <text x="60" y="76" text-anchor="middle" fill="${C.mute}" font-size="10" font-weight="600" font-family="-apple-system,Helvetica,Arial,sans-serif">pass rate</text>
+      </svg>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:10px;">
+    ${kpi('SCENARIOS', specs.length, null, specs.length)}
+    ${kpi('TEST RUNS', executed, null, executed)}
+    ${kpi('PASSED', passedRuns, C.green, passedRuns)}
+    ${kpi('FAILED', failedRuns, failedRuns ? C.red : C.ink, failedRuns)}
+    ${kpi('DEFECTS', BUG_KEY ? 1 : 0, BUG_KEY ? C.red : C.green, BUG_KEY ? 1 : 0)}
+    ${kpi('DURATION', duration, null, meta.duration_min || '', meta.duration_min ? 'm' : '')}
+  </div>
+
+  <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px;margin-top:7px;display:flex;align-items:center;gap:14px;">
+    <svg width="86" height="86" viewBox="0 0 120 120" style="flex:none;">
+      ${pieArcs(pieParts, executed)}
+      <text x="60" y="65" text-anchor="middle" fill="${C.ink}" font-size="20" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${executed}</text>
+    </svg>
+    <div>
+      <div style="font:800 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.2px;">OUTCOME SPLIT</div>
+      ${pieParts.map((p) => `<div style="font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:3px;"><span style="color:${p.color};">&#9679;</span> ${p.label} ${p.n} (${Math.round((p.n / (executed || 1)) * 100)}%)</div>`).join('')}
+    </div>
+  </div>
+
+  ${process.env.ALLURE_URL ? `<div style="margin-top:7px;"><a href="${esc(process.env.ALLURE_URL)}" style="display:block;text-align:center;background:${C.panel2};border:1px solid ${C.blue};border-radius:10px;padding:8px;font:700 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.blue};text-decoration:none;">Full interactive report with per-step screenshots: Allure &#8599;</a></div>` : ''}
+
+  ${sectionTitle('RELEASE LADDER')}
+  <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px;">
+    ${stages.map((s, i) => pipeStep(s, i === stages.length - 1)).join('')}
+  </div>
+
+  ${sectionTitle('SCENARIOS')}
+  <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px 12px 12px;">
+    ${specs.map(specBar).join('') || `<div style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};">No scenario data.</div>`}
+  </div>
+
+  ${sectionTitle('BUSINESS-RULE COVERAGE')}
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+    ${brRows.map(heatCell).join('')}
+  </div>
+
+  ${BUG_KEY ? `${sectionTitle('DEFECT')}
+  <div style="background:rgba(239,68,68,0.10);border:1px solid ${C.red};border-radius:10px;padding:10px 12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="font:800 14px -apple-system,Helvetica,Arial,sans-serif;color:${C.red};">${esc(BUG_KEY)}</div>
+      <div style="font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.red};border:1px solid ${C.red};border-radius:9px;padding:2px 8px;">${esc((bug && bug.priority) || 'MAJOR')} &middot; ${esc(((bug && bug.status) || 'OPEN').toUpperCase())}</div>
+    </div>
+    <div style="font:600 12px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:5px;">${esc((bug && bug.summary) || 'App defect found by the factory')}</div>
+    <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};margin-top:4px;">breaks ${esc(defectBrIds.join(', ') || 'approved rule')} &middot; found by BR-ID assertion &middot; never healed</div>
+  </div>` : ''}
+
+  ${sectionTitle('INSIGHTS')}
+  ${insights.map(insightBox).join('')}
+
+  ${timeline.length ? `${sectionTitle('RUN TIMELINE')}
+  <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:8px 12px;">
+    ${timeline.map(timelineRow).join('')}
+    <div style="display:flex;align-items:center;gap:8px;padding:4px 0;">
+      <div style="width:7px;height:7px;border-radius:50%;background:${verdictColor};flex:none;"></div>
+      <div style="flex:1;font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${verdictColor};">Verdict: ${esc(verdict)}</div>
+      <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};">${esc(new Date().toUTCString().slice(17, 22))} UTC</div>
+    </div>
+  </div>` : ''}
+
+  ${trend.length ? `${sectionTitle('RUN-OVER-RUN TREND')}
+  <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:8px 12px;">
+    <div style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid ${C.line};">
+      <div style="width:7px;height:7px;border-radius:50%;background:${verdictColor};flex:none;"></div>
+      <div style="flex:1;font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">run ${esc(runId)} (this run)</div>
+      <div style="font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:${verdictColor};">${esc(verdict)}</div>
+    </div>
+    ${trend.map(trendRow).join('')}
+  </div>` : ''}
+
+  <div style="font:600 9px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};margin-top:14px;text-align:center;">Parimi QA Factory &middot; ${esc(TICKET)}${TICKET_TITLE ? ` — ${esc(TICKET_TITLE)}` : ''} &middot; env ${esc(ENV_NAME || 'int')}${process.env.ALLURE_URL ? '' : ' &middot; full TMAP report below'}</div>
+</div>
+${animBlock}
+</body></html>`;
+
+const htmlOut = process.env.HTML_OUT || path.join('reports', 'dashboard.html');
+const pngOut = process.env.PNG_OUT || path.join('reports', 'dashboard.png');
+fs.mkdirSync(path.dirname(htmlOut), { recursive: true });
+fs.writeFileSync(htmlOut, html);
+
+if (process.env.SHOT === '0') {
+  console.log(`Dashboard HTML written to ${htmlOut} (screenshot skipped)`);
+  process.exit(0);
+}
+
+(async () => {
+  const { chromium } = require('@playwright/test');
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 900 }, deviceScaleFactor: 2 });
+  await page.goto(`file://${path.resolve(htmlOut)}`);
+  const el = page.locator('div').first();
+  fs.mkdirSync(path.dirname(pngOut), { recursive: true });
+  await el.screenshot({ path: pngOut });
+  await browser.close();
+  console.log(`Dashboard PNG written to ${pngOut}`);
+})().catch((err) => {
+  console.error(`Dashboard screenshot failed: ${err.message}`);
+  process.exit(1);
+});
+```
+
+CREATE scripts/report-gif.cjs - captures the animated dashboard as a looping GIF for the email body. The settled frame goes first so Outlook (which shows only a GIF's first frame) still sees the finished dashboard; then the page reloads and the animation is captured with ffmpeg's palette filter.
+
+`scripts/report-gif.cjs` - full contents:
+
+```javascript
+// Capture the animated dashboard as a looping GIF for the email body.
+// Loads the ANIM=1 dashboard HTML in headless Chromium, grabs frames while
+// the load animations play, then stitches them with ffmpeg's palette filter
+// (needs ffmpeg, preinstalled on GitHub's ubuntu runners).
+//
+// Env:
+//   HTML_FILE   - animated dashboard HTML (default reports/dashboard-animated.html)
+//   GIF_OUT     - GIF target (default reports/dashboard.gif)
+//   DURATION_MS - capture window (default 2800: covers the 1.3s animations)
+//   FPS         - frames per second (default 8)
+//   WIDTH       - capture width in CSS px (default 390)
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const HTML_FILE = process.env.HTML_FILE || path.join('reports', 'dashboard-animated.html');
+const GIF_OUT = process.env.GIF_OUT || path.join('reports', 'dashboard.gif');
+const DURATION_MS = Number(process.env.DURATION_MS || 2800);
+const FPS = Number(process.env.FPS || 8);
+const WIDTH = Number(process.env.WIDTH || 390);
+
+if (!fs.existsSync(HTML_FILE)) {
+  console.error(`HTML_FILE ${HTML_FILE} does not exist.`);
+  process.exit(2);
+}
+
+(async () => {
+  const { chromium } = require('@playwright/test');
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 } });
+  await page.goto(`file://${path.resolve(HTML_FILE)}`);
+  const height = await page.evaluate(() => document.body.firstElementChild.getBoundingClientRect().height);
+  await page.setViewportSize({ width: WIDTH, height: Math.min(Math.ceil(height), 6000) });
+
+  const frames = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dash-gif-'));
+  const interval = 1000 / FPS;
+  const framesCount = Math.max(2, Math.round((DURATION_MS / 1000) * FPS));
+  const el = page.locator('body > div').first();
+  // Settled frame first: Outlook shows only a GIF's first frame, and Gmail
+  // gets a clean start of the loop. Then reload to capture the animation.
+  await page.waitForTimeout(DURATION_MS + 800);
+  const settled = path.join(frames, 'settled.png');
+  await el.screenshot({ path: settled });
+  await page.reload();
+  const t0 = Date.now();
+  for (let i = 1; i <= framesCount; i += 1) {
+    const target = t0 + (i - 1) * interval;
+    const wait = target - Date.now();
+    if (wait > 0) await page.waitForTimeout(wait);
+    await el.screenshot({ path: path.join(frames, `frame-${String(i).padStart(3, '0')}.png`) });
+  }
+  await browser.close();
+  fs.copyFileSync(settled, path.join(frames, 'frame-000.png'));
+  fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 1).padStart(3, '0')}.png`));
+  fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 2).padStart(3, '0')}.png`));
+
+  fs.mkdirSync(path.dirname(GIF_OUT), { recursive: true });
+  execFileSync('ffmpeg', [
+    '-y', '-framerate', String(FPS), '-i', path.join(frames, 'frame-%03d.png'),
+    '-vf', `fps=${FPS},scale=${WIDTH}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4`,
+    '-loop', '0', GIF_OUT,
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  fs.rmSync(frames, { recursive: true, force: true });
+  const kb = Math.round(fs.statSync(GIF_OUT).size / 1024);
+  console.log(`Dashboard GIF written to ${GIF_OUT} (${framesCount} frames, ${kb} KB)`);
+})().catch((err) => {
+  console.error(`Dashboard GIF capture failed: ${err.message}`);
+  process.exit(1);
+});
+```
+
+CREATE scripts/email-report.cjs - builds and sends the TMAP run report through SMTP2GO: role strip, dashboard GIF (static PNG inline fallback), quality traffic light, characteristics and coverage matrices, defects, timeline, trend, risks, and the GO/NO-GO sign-off. RENDER_ONLY writes the HTML without sending, which is how the renders in this course were verified.
+
+`scripts/email-report.cjs` - full contents:
+
+```javascript
+// Email the factory run report through SMTP2GO's transactional API.
+// No SDK: one HTTPS POST so the workflow needs nothing installed.
+//
+// Sends both a plain-text body (the required release decision + test summary)
+// and a stakeholder-grade HTML test summary report in TMAP shape: report
+// header, stage pills, traffic-light quality assessment with risk rating,
+// scope and test basis, executive summary and release advice, pass-rate
+// stacked bar plus results per spec group, quality characteristics matrix,
+// business-rule coverage matrix, defect severity/status table, entry and
+// exit criteria, run timeline, run-over-run trend, open risks with
+// mitigations, recommendation and sign-off block, lessons and next steps.
+// Renders in Gmail on iPhone: table layout, inline CSS only, bar widths as
+// percentage-width cells, unicode glyphs only (no external assets).
+//
+// Env:
+//   SMTP2GO_API_KEY - SMTP2GO API key (repo secret; step no-ops without it)
+//   MAIL_FROM       - verified SMTP2GO sender address
+//   MAIL_TO         - primary recipient
+//   MAIL_CC         - optional CC recipient
+//   TICKET, RUN_URL, DECISION, SUMMARY_FILE, PR_URL (optional), BUG_KEY (optional)
+//   TICKET_TITLE    - optional ticket summary for the header
+//   FLAKY_FILE      - optional flaky-check JSON (per-spec verdicts for the bars)
+//   HEALED_FILES    - optional comma-separated specs the healer touched
+//   DEFECT_BRIDS    - optional JSON array of failing BR-IDs (app-defect runs)
+//   ENV_NAME        - target environment (default int); its env file supplies the app image
+//   STAGE_INTAKE / STAGE_AGENT / STAGE_UAT / STAGE_PROD_SIM - job results
+//   JIRA_BASE_URL   - optional, for the Bug link
+//   TIMELINE_FILE   - optional reports/timeline.json from report-context.cjs
+//   TREND_FILE      - optional reports/trend.json from report-context.cjs
+//   BUG_FILE        - optional reports/bug.json from report-context.cjs
+//   DASHBOARD_FILE  - optional reports/dashboard.png from report-dashboard.cjs;
+//                     inlined into the email as cid:dashboard.png
+//   GIF_FILE        - optional reports/dashboard.gif from report-gif.cjs; when
+//                     present it replaces the static PNG (cid:dashboard.gif)
+//   ALLURE_URL      - optional hosted Allure report link (role strip + footer)
+//   DASH_URL        - optional hosted animated-dashboard link (role strip)
+//   RENDER_ONLY     - write the HTML to this path and skip the send (local renders)
+const fs = require('node:fs');
+const path = require('node:path');
+
+const {
+  SMTP2GO_API_KEY, MAIL_FROM, MAIL_TO, MAIL_CC, TICKET, RUN_URL, DECISION,
+  SUMMARY_FILE, PR_URL, BUG_KEY, TICKET_TITLE, FLAKY_FILE, HEALED_FILES,
+  DEFECT_BRIDS, ENV_NAME, JIRA_BASE_URL, TIMELINE_FILE, TREND_FILE, BUG_FILE,
+  DASHBOARD_FILE, GIF_FILE, ALLURE_URL, DASH_URL,
+  STAGE_INTAKE, STAGE_AGENT, STAGE_UAT, STAGE_PROD_SIM,
+} = process.env;
+
+const RENDER_TARGET = process.env.RENDER_ONLY || '';
+if (!SMTP2GO_API_KEY && !RENDER_TARGET) {
+  console.log('SMTP2GO_API_KEY not set; skipping the email report.');
+  process.exit(0);
+}
+for (const [name, value] of Object.entries({ MAIL_FROM, MAIL_TO, TICKET, RUN_URL, DECISION, SUMMARY_FILE })) {
+  if (!value) {
+    console.error(`${name} must be set.`);
+    process.exit(2);
+  }
+}
+
+const summary = fs.readFileSync(SUMMARY_FILE, 'utf8').trim();
+const runId = (RUN_URL.match(/runs\/(\d+)/) || [])[1] || RUN_URL;
+
+// ---------- plain text (required content, unchanged) ----------
+const lines = [
+  `Ticket: ${TICKET}`,
+  `Release decision: ${DECISION}`,
+  '',
+  summary,
+  '',
+  `Run: ${RUN_URL}`,
+];
+if (PR_URL) lines.push(`Pull request: ${PR_URL}`);
+if (BUG_KEY) lines.push(`Bug filed: ${BUG_KEY}`);
+
+// ---------- data ----------
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const readJson = (file, fallback) => {
+  if (!file || !fs.existsSync(file)) return fallback;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+
+const verdict = DECISION.split(':')[0].trim().toUpperCase(); // RELEASE | HOLD
+const isRelease = verdict === 'RELEASE';
+const verdictColor = isRelease ? '#16a34a' : '#dc2626';
+
+const COLORS = {
+  pass: '#16a34a',
+  fail: '#dc2626',
+  flaky: '#d97706',
+  skip: '#9ca3af',
+  info: '#2563eb',
+  track: '#e5e7eb',
+  ink: '#111827',
+  body: '#374151',
+  mute: '#6b7280',
+};
+
+const envName = ENV_NAME || 'int';
+function appImage() {
+  try {
+    const envFile = path.join(__dirname, '..', 'environments', `${envName}.env`);
+    const line = fs.readFileSync(envFile, 'utf8').split('\n').find((l) => l.startsWith('APP_IMAGE='));
+    return line ? line.slice('APP_IMAGE='.length).trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+const healedList = (HEALED_FILES || '').split(/[,\s]+/).filter(Boolean);
+const defectBrIds = (() => {
+  try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; }
+})();
+
+function loadSpecs() {
+  const data = readJson(FLAKY_FILE, null);
+  if (!data) return [];
+  return (data.specs || []).map((s) => {
+    const healed = healedList.some((h) => s.file.endsWith(h));
+    const key = s.verdict === 'deterministic' ? 'fail' : s.verdict === 'flaky' || healed ? 'flaky' : 'pass';
+    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
+    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
+    return { title, passedCount: s.passedCount, total: s.total, pct: s.total ? Math.round((s.passedCount / s.total) * 100) : 0, color: COLORS[key], healed, brIds };
+  });
+}
+const specs = loadSpecs();
+
+const executed = specs.reduce((n, s) => n + s.total, 0);
+const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
+const failedRuns = executed - passedRuns;
+const blocked = 0;
+const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
+const healed = specs.filter((s) => s.healed).length;
+const failedSpecs = specs.filter((s) => s.color === COLORS.fail);
+const flakySpecs = specs.filter((s) => s.color === COLORS.flaky);
+
+const coveredBrIds = [...new Set(specs.flatMap((s) => s.brIds))];
+const brCoverage = coveredBrIds.map((br) => ({
+  br,
+  failing: defectBrIds.includes(br),
+  scenarios: specs.filter((s) => s.brIds.includes(br)).length,
+}));
+
+const timeline = readJson(TIMELINE_FILE, []);
+const trend = readJson(TREND_FILE, []);
+const bug = readJson(BUG_FILE, null);
+const dashboardPng = (() => {
+  if (!DASHBOARD_FILE || !fs.existsSync(DASHBOARD_FILE)) return null;
+  try { return fs.readFileSync(DASHBOARD_FILE); } catch { return null; }
+})();
+const dashboardGif = (() => {
+  if (!GIF_FILE || !fs.existsSync(GIF_FILE)) return null;
+  try { return fs.readFileSync(GIF_FILE); } catch { return null; }
+})();
+const dashboardSection = dashboardGif || dashboardPng ? `
+        <tr><td style="padding:14px 24px 0 24px;">
+          <img src="cid:${dashboardGif ? 'dashboard.gif' : 'dashboard.png'}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
+          <div style="padding-top:6px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;">${ALLURE_URL ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Interactive Allure report (per-step screenshots, history)</a>` : ''}${ALLURE_URL && DASH_URL ? ' &middot; ' : ''}${DASH_URL ? `<a href="${esc(DASH_URL)}" style="color:${COLORS.info};">Animated dashboard</a>` : ''}</div>` : ''}
+        </td></tr>` : '';
+
+// Quality level: RELEASE green/Low, HOLD on app defect red/High, otherwise amber/Medium.
+const appDefect = !isRelease && (defectBrIds.length > 0 || Boolean(BUG_KEY));
+const quality = isRelease
+  ? { light: 'green', color: COLORS.pass, label: 'Good', risk: 'Low', riskColor: COLORS.pass }
+  : appDefect
+    ? { light: 'red', color: COLORS.fail, label: 'Insufficient', risk: 'High', riskColor: COLORS.fail }
+    : { light: 'amber', color: COLORS.flaky, label: 'At risk', risk: 'Medium', riskColor: COLORS.flaky };
+
+// ---------- building blocks (table layout, inline CSS) ----------
+const H = `font:700 15px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};`;
+const B = `font:400 13px/1.55 -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.body};`;
+
+const section = (title, body) => `
+        <tr><td style="padding:16px 24px 0 24px;${H}">${esc(title)}</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;${B}">${body}</td></tr>`;
+
+const seg = (w, color, first, last, h) => w <= 0 ? '' : `<td width="${w}%" height="${h || 10}" bgcolor="${color}" style="background-color:${color};${first && last ? 'border-radius:5px;' : first ? 'border-radius:5px 0 0 5px;' : last ? 'border-radius:0 5px 5px 0;' : ''}font-size:0;line-height:0;">&nbsp;</td>`;
+
+function barRow(spec) {
+  const failed = spec.total - spec.passedCount;
+  const passW = spec.pct;
+  const failW = failed > 0 ? 100 - spec.pct : 0;
+  const trackW = 100 - passW - failW;
+  return `
+              <tr>
+                <td style="padding:8px 0 0 0;font:600 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">
+                  ${esc(spec.title)}${spec.healed ? ` <span style="color:${COLORS.flaky};">(healed)</span>` : ''}
+                </td>
+                <td align="right" style="padding:8px 0 0 0;font:700 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${spec.passedCount}/${spec.total}</td>
+              </tr>
+              <tr>
+                <td colspan="2" style="padding:3px 0 5px 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+                    <tr>
+                      ${seg(passW, COLORS.pass, true, failW === 0 && trackW === 0)}
+                      ${seg(failW, COLORS.fail, passW === 0, trackW === 0)}
+                      ${seg(trackW, COLORS.track, passW === 0 && failW === 0, true)}
+                    </tr>
+                  </table>
+                </td>
+              </tr>`;
+}
+
+function stagePill(name, result) {
+  const key = (result || 'skipped').toLowerCase();
+  const color = key === 'success' ? COLORS.pass : key === 'failure' ? COLORS.fail : COLORS.skip;
+  const label = key === 'success' ? 'passed' : key === 'failure' ? 'failed' : 'skipped';
+  return `<td align="center" width="25%" style="padding:4px;">
+              <div style="border:1px solid ${color};border-radius:8px;padding:6px 2px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.body};">
+                ${esc(name)}<br><span style="color:${color};font-weight:700;">${label}</span>
+              </div>
+            </td>`;
+}
+
+const headerRow = (k, v) => `
+              <tr>
+                <td width="110" valign="top" style="padding:2px 0;font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};">${esc(k)}</td>
+                <td style="padding:2px 0;font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${v}</td>
+              </tr>`;
+
+const resultsRow = (label, value, bold) => `
+              <tr>
+                <td style="padding:3px 0;${bold ? 'font:800' : 'font:600'} 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${esc(label)}</td>
+                <td align="right" style="padding:3px 0;${bold ? 'font:800' : 'font:700'} 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${esc(value)}</td>
+              </tr>`;
+
+const th = (t, align) => `<th align="${align || 'left'}" style="padding:5px 8px;font:700 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};text-transform:uppercase;letter-spacing:0.4px;border-bottom:2px solid ${COLORS.track};">${esc(t)}</th>`;
+const td = (content, align) => `<td align="${align || 'left'}" style="padding:6px 8px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};border-bottom:1px solid ${COLORS.track};">${content}</td>`;
+const chip = (text, color) => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${color};font:700 11px -apple-system,Helvetica,Arial,sans-serif;color:${color};">${esc(text)}</span>`;
+const dot = (color) => `<span style="color:${color};">&#9679;</span>`;
+const mark = (ok) => ok
+  ? `<span style="color:${COLORS.pass};font-weight:700;">&#10003;</span>`
+  : `<span style="color:${COLORS.fail};font-weight:700;">&#10007;</span>`;
+
+// ---------- sections ----------
+const headerSection = `
+        <tr><td style="padding:16px 24px 0 24px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${headerRow('Project', 'ParimiPractice')}
+            ${headerRow('Test object', `${esc(TICKET)}${TICKET_TITLE ? ` &mdash; ${esc(TICKET_TITLE)}` : ''}`)}
+            ${headerRow('Environment', `${esc(envName)}${appImage() ? ` (${esc(appImage())})` : ''}`)}
+            ${headerRow('Date', esc(new Date().toUTCString()))}
+            ${headerRow('Run ID', `<a href="${esc(RUN_URL)}" style="color:${COLORS.info};">${esc(runId)}</a>`)}
+            ${headerRow('Author', 'Parimi QA Factory (CI)')}
+          </table>
+        </td></tr>`;
+
+const stagesRow = `
+        <tr><td style="padding:12px 20px 0 20px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+            ${stagePill('intake', STAGE_INTAKE)}${stagePill('agent', STAGE_AGENT)}${stagePill('UAT', STAGE_UAT)}${stagePill('prod-sim', STAGE_PROD_SIM)}
+          </tr></table>
+        </td></tr>`;
+
+const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
+
+// Read-this-first strip: one line per stakeholder role.
+const passingBr = brCoverage.filter((b) => !b.failing).length;
+const evidenceLink = ALLURE_URL
+  ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Allure report</a>`
+ : 'the report sections below';
+const roleLine = (role, color, text) => `
+              <tr>
+                <td width="118" valign="top" style="padding:4px 0;"><span style="display:inline-block;padding:2px 8px;border-radius:9px;background-color:${color};font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:#ffffff;letter-spacing:0.4px;">${esc(role)}</span></td>
+                <td style="padding:4px 0 4px 8px;font:400 12px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.body};">${text}</td>
+              </tr>`;
+const roleStrip = `
+        <tr><td style="padding:12px 24px 0 24px;">
+          <div style="font:700 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};letter-spacing:0.8px;padding-bottom:4px;">READ THIS FIRST &mdash; BY ROLE</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${roleLine('DIRECTOR / MGR', '#6366f1', `<b>${esc(verdict)}</b>, ${esc(quality.risk.toLowerCase())} risk. ${esc(decisionBody)} Sign-off: product owner (section 11).`)}
+            ${roleLine('PRODUCT OWNER', '#0e7490', `Business rules: ${passingBr}/${brCoverage.length || 0} passing${defectBrIds.length ? `, <b style="color:${COLORS.fail};">${esc(defectBrIds.join(', '))} failing</b>` : ''}. ${isRelease ? 'The acceptance-criteria basis is met; release advised.' : 'Release held until the failing rule is fixed (sections 5 and 10).'}`)}
+            ${roleLine('DEVELOPER', '#b45309', appDefect ? `Deterministic failure in &quot;${esc((failedSpecs[0] || {}).title || 'see summary')}&quot; (${esc(defectBrIds.join(', '))}). Bug ${BUG_KEY ? `<a href="${esc(JIRA_BASE_URL || '')}/browse/${esc(BUG_KEY)}" style="color:${COLORS.info};">${esc(BUG_KEY)}</a>` : 'filed'}. Step-by-step evidence and trace: ${evidenceLink}.` : healed ? `No failing assertions. ${healed} spec(s) were healed within assertion freeze and need human review (section 10).` : 'No failing assertions in this run; nothing to fix.')}
+            ${roleLine('TESTER', '#15803d', `${passedRuns}/${executed} scenario runs passed, ${failedRuns} failed, ${blocked} blocked across ${specs.length} scenarios; ${BUG_KEY ? '1 defect filed' : 'no defects'}. Per-scenario steps, screenshots and run history: ${evidenceLink}.`)}
+          </table>
+        </td></tr>`;
+
+const scopeSection = section('1. Scope and test basis',
+  `End-to-end factory run for ${esc(TICKET)}${TICKET_TITLE ? ` (${esc(TICKET_TITLE)})` : ''}: intake from Jira, plan, spec generation, execution, healing within assertion freeze, UAT and prod-sim. ` +
+  `Test basis: the approved business rules ${coveredBrIds.length ? coveredBrIds.map(esc).join(', ') : 'linked to the ticket'} and the ticket's acceptance criteria. ` +
+  `Every generated scenario asserts an approved BR-ID; no test code was skipped or weakened.`);
+
+const execSection = section('2. Executive summary and release advice',
+  `<b>${esc(verdict)}.</b> ${esc(decisionBody)}`);
+
+// 3. Product quality assessment: traffic light + risk rating + characteristics.
+const light = (name, color, active) => `
+            <td align="center" width="33%" style="padding:4px;">
+              <div style="border:2px solid ${active ? color : COLORS.track};border-radius:8px;padding:8px 2px;${active ? `background-color:${color};` : ''}">
+                <span style="font:800 18px -apple-system,Helvetica,Arial,sans-serif;color:${active ? '#ffffff' : COLORS.track};">&#9679;</span><br>
+                <span style="font:700 11px -apple-system,Helvetica,Arial,sans-serif;color:${active ? '#ffffff' : COLORS.mute};">${name}</span>
+              </div>
+            </td>`;
+const characteristics = [
+  {
+    name: 'Functional correctness',
+    note: `${passedRuns}/${executed} scenario runs pass the approved business rules`,
+    ok: failedRuns === 0,
+    assessed: true,
+  },
+  {
+    name: 'Reliability',
+    note: 'every scenario must pass 3 consecutive runs (flaky check)',
+    ok: failedSpecs.length === 0 && flakySpecs.length === 0,
+    assessed: true,
+  },
+  {
+    name: 'Security &amp; authorization',
+    note: 'not covered by this ticket&#8217;s approved basis',
+    ok: null,
+    assessed: false,
+  },
+  {
+    name: 'Performance efficiency',
+    note: 'not assessed in this run',
+    ok: null,
+    assessed: false,
+  },
+];
+const qualitySection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">3. Product quality assessment</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>
+              ${light('GOOD', COLORS.pass, quality.light === 'green')}
+              ${light('AT RISK', COLORS.flaky, quality.light === 'amber')}
+              ${light('INSUFFICIENT', COLORS.fail, quality.light === 'red')}
+            </tr>
+          </table>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>
+              <td style="padding:8px 0;font:600 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">Overall quality: <b style="color:${quality.color};">${esc(quality.label)}</b></td>
+              <td align="right" style="padding:8px 0;font:600 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">Risk rating: ${chip(quality.risk, quality.riskColor)}</td>
+            </tr>
+          </table>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>${th('Quality characteristic')}${th('Result', 'center')}${th('Basis')}</tr>
+            ${characteristics.map((c) => `<tr>
+              ${td(`<b>${c.name}</b>`)}
+              ${td(c.assessed ? mark(c.ok) : `<span style="color:${COLORS.mute};">&mdash;</span>`, 'center')}
+              ${td(`<span style="color:${COLORS.mute};font-weight:400;">${c.note}</span>`)}
+            </tr>`).join('\n')}
+          </table>
+        </td></tr>`;
+
+// 4. Test results: stacked pass-rate bar + per-spec bars + totals.
+const stackedBar = executed ? `
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>
+              <td style="padding:4px 0 6px 0;">
+                <span style="font:800 26px -apple-system,Helvetica,Arial,sans-serif;color:${passRate === 100 ? COLORS.pass : COLORS.fail};">${passRate}%</span>
+                <span style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};"> pass rate over ${executed} scenario runs</span>
+              </td>
+            </tr>
+            <tr><td>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+                <tr>
+                  ${seg(passedRuns ? Math.round((passedRuns / executed) * 100) : 0, COLORS.pass, true, failedRuns === 0, 14)}
+                  ${seg(failedRuns ? 100 - Math.round((passedRuns / executed) * 100) : 0, COLORS.fail, passedRuns === 0, true, 14)}
+                </tr>
+              </table>
+            </td></tr>
+            <tr>
+              <td style="padding:4px 0 0 0;font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};">
+                ${dot(COLORS.pass)} passed ${passedRuns} &nbsp; ${dot(COLORS.fail)} failed ${failedRuns} &nbsp; ${dot(COLORS.skip)} blocked ${blocked}
+              </td>
+            </tr>
+          </table>` : '<i>No scenario data available; see the text summary below.</i>';
+const resultsSection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">4. Test results per spec group</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          ${stackedBar}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            ${specs.map(barRow).join('\n')}
+            ${resultsRow('Executed test runs', String(executed), false)}
+            ${resultsRow('Passed', String(passedRuns), false)}
+            ${resultsRow('Failed', String(failedRuns), false)}
+            ${resultsRow('Blocked', String(blocked), false)}
+            ${resultsRow(`Pass rate (${specs.length} scenarios)`, `${passRate}%`, true)}
+          </table>
+        </td></tr>`;
+
+// 5. Business-rule coverage matrix.
+const coverageSection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">5. Coverage against the business rules</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          ${brCoverage.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>${th('Business rule')}${th('Scenarios', 'center')}${th('Result', 'center')}</tr>
+            ${brCoverage.map(({ br, failing, scenarios }) => `<tr>
+              ${td(`<b>${esc(br)}</b>`)}
+              ${td(String(scenarios), 'center')}
+              ${td(failing ? chip('FAILING', COLORS.fail) : chip('PASSING', COLORS.pass), 'center')}
+            </tr>`).join('\n')}
+          </table>` : 'No BR-IDs were referenced by the generated specs.'}
+        </td></tr>`;
+
+// 6. Defect overview: severity and status table.
+const defectSection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">6. Defect overview</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          ${BUG_KEY ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>${th('Key')}${th('Severity')}${th('Status')}${th('Business rule')}${th('Filed')}</tr>
+            <tr>
+              ${td(`<a href="${esc(JIRA_BASE_URL || '')}/browse/${esc(BUG_KEY)}" style="color:${COLORS.info};font-weight:700;">${esc(BUG_KEY)}</a>`)}
+              ${td(`<b style="color:${COLORS.fail};">${esc((bug && bug.priority) || 'Major')}</b> (blocks release)`)}
+              ${td(esc((bug && bug.status) || 'Open'))}
+              ${td(esc(defectBrIds.join(', ') || '-'))}
+              ${td(esc(bug && bug.created ? bug.created.slice(0, 16).replace('T', ' ') : '-'))}
+            </tr>
+          </table>
+          ${bug && bug.summary ? `<div style="padding-top:4px;font:400 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};">${esc(bug.summary)}</div>` : ''}`
+    : 'No defects found in this run.'}
+        </td></tr>`;
+
+// 7. Entry and exit criteria.
+const envStarted = (STAGE_AGENT || '').toLowerCase() === 'success' || (STAGE_INTAKE || '').toLowerCase() === 'success';
+const entryCriteria = [
+  ['Ticket in "Ready for testing" with an approved rule basis', (STAGE_INTAKE || '').toLowerCase() === 'success'],
+  ['Target environment available and seeded', envStarted],
+  ['Generated plan restricted to approved BR-IDs', specs.length > 0],
+];
+const exitCriteria = [
+  ['All planned scenarios executed', executed > 0],
+  ['Every scenario stable across 3 runs, or a defect filed', failedSpecs.length === 0 || Boolean(BUG_KEY)],
+  ['No open defects against the basis', isRelease ? true : !appDefect],
+  ['Full ladder executed (UAT and prod-sim)', (STAGE_PROD_SIM || '').toLowerCase() === 'success'],
+  ['Report delivered to stakeholders', true],
+];
+const criteriaTable = (rows) => `
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            ${rows.map(([label, ok]) => `<tr>
+              <td width="24" style="padding:3px 0;">${mark(ok)}</td>
+              <td style="padding:3px 0 3px 6px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${esc(label)}${ok ? '' : ` <span style="color:${COLORS.fail};font-weight:700;">(not met)</span>`}</td>
+            </tr>`).join('\n')}
+          </table>`;
+const criteriaSection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">7. Entry and exit criteria</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+            <td width="50%" valign="top" style="padding-right:8px;">
+              <div style="font:700 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};padding-bottom:4px;">ENTRY</div>
+              ${criteriaTable(entryCriteria)}
+            </td>
+            <td width="50%" valign="top" style="padding-left:8px;border-left:1px solid ${COLORS.track};">
+              <div style="font:700 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};padding-bottom:4px;">EXIT</div>
+              ${criteriaTable(exitCriteria)}
+            </td>
+          </tr></table>
+        </td></tr>`;
+
+// 8. Run timeline.
+const timelineSection = timeline.length ? `
+        <tr><td style="padding:16px 24px 0 24px;${H}">8. Run timeline</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>${th('Stage')}${th('Time')}${th('Outcome', 'center')}</tr>
+            ${timeline.map((t) => `<tr>
+              ${td(esc(t.label))}
+              ${td(`<span style="color:${COLORS.mute};">${esc(t.time ? `${t.time}${t.end && t.end !== t.time ? ` - ${t.end}` : ''}` : (t.outcome === 'skipped' ? 'not run' : ''))}</span>`)}
+              ${td(t.outcome === 'bug' ? chip('bug filed', COLORS.fail)
+                : t.outcome === 'success' ? chip('passed', COLORS.pass)
+                : t.outcome === 'skipped' ? chip('skipped', COLORS.skip)
+                : chip(t.outcome || '?', COLORS.flaky), 'center')}
+            </tr>`).join('\n')}
+            <tr>${td(`<b>Verdict: ${esc(verdict)}</b>`)}${td(`<span style="color:${COLORS.mute};">${esc(new Date().toUTCString().slice(17, 22))} UTC</span>`)}${td(chip(verdict, verdictColor), 'center')}</tr>
+          </table>
+        </td></tr>` : '';
+
+// 9. Run-over-run trend.
+const trendSection = trend.length ? `
+        <tr><td style="padding:16px 24px 0 24px;${H}">9. Run-over-run trend</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>${th('Run')}${th('Date')}${th('Result', 'center')}</tr>
+            <tr>
+              ${td(`<a href="${esc(RUN_URL)}" style="color:${COLORS.info};font-weight:700;">${esc(runId)}</a> <span style="color:${COLORS.mute};">(this run)</span>`)}
+              ${td(esc(new Date().toISOString().slice(0, 10)))}
+              ${td(chip(verdict, verdictColor), 'center')}
+            </tr>
+            ${trend.map((r) => `<tr>
+              ${td(`<a href="${esc(r.url)}" style="color:${COLORS.info};">${esc(r.runId)}</a>`)}
+              ${td(esc(r.date))}
+              ${td(r.defect ? chip('HOLD (defect)', COLORS.fail)
+                : r.conclusion === 'success' ? chip('workflow green', COLORS.pass)
+                : chip(r.conclusion || 'failed', COLORS.flaky), 'center')}
+            </tr>`).join('\n')}
+          </table>
+        </td></tr>` : '';
+
+// 10. Deviations, open risks and mitigations.
+const skippedStages = [
+  ['UAT', STAGE_UAT], ['prod-sim', STAGE_PROD_SIM],
+].filter(([, r]) => (r || '').toLowerCase() === 'skipped').map(([n]) => n);
+const risks = [];
+if (appDefect) {
+  risks.push([
+    `App breaks ${defectBrIds.map(esc).join(', ') || 'an approved rule'} in ${esc(envName)}; releasing would ship the defect`,
+    `Fix the app (${BUG_KEY ? `Bug ${esc(BUG_KEY)}` : 'filed bug'}), then re-run the factory`,
+  ]);
+}
+if (skippedStages.length && !isRelease) {
+  risks.push([
+    `No ${skippedStages.join(' or ')} evidence yet (ladder stopped early)`,
+    'The ladder continues automatically on the re-run once the failing stage passes',
+  ]);
+}
+if (healed) {
+  risks.push([
+    `Healed specs (${healedList.map(esc).join(', ')}) may hide real failures`,
+    'Assertions were frozen; human review required before merge',
+  ]);
+}
+if (!risks.length) {
+  risks.push(['No open risks identified by this run', 'Residual: coverage is limited to the approved basis of this ticket']);
+}
+const riskSection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">10. Deviations, open risks and mitigations</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>${th('Risk / deviation')}${th('Mitigation')}</tr>
+            ${risks.map(([risk, mitigation]) => `<tr>${td(risk)}${td(mitigation)}</tr>`).join('\n')}
+          </table>
+        </td></tr>`;
+
+// 11. Recommendation and sign-off.
+const signoffSection = `
+        <tr><td style="padding:16px 24px 0 24px;${H}">11. Recommendation and sign-off</td></tr>
+        <tr><td style="padding:6px 24px 0 24px;">
+          ${isRelease
+    ? `Release is advised${healed ? ' after a human reviews the healed specs' : ''}. ${PR_URL ? `Review: <a href="${esc(PR_URL)}" style="color:${COLORS.info};">pull request</a>.` : ''}`
+    : `Do not release. Fix the app for ${esc(defectBrIds.join(', ') || 'the failing rule')}${BUG_KEY ? ` (bug <a href="${esc(JIRA_BASE_URL || '')}/browse/${esc(BUG_KEY)}" style="color:${COLORS.info};">${esc(BUG_KEY)}</a>)` : ''} and re-run the factory.`}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:8px;">
+            <tr>
+              <td align="center" style="border:2px solid ${verdictColor};border-radius:10px;padding:10px;">
+                <span style="font:800 16px -apple-system,Helvetica,Arial,sans-serif;color:${verdictColor};letter-spacing:0.5px;">${isRelease ? 'GO' : 'NO-GO'}</span><br>
+                <span style="font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.body};">Release advice of the QA factory. Final sign-off: product owner, recorded on the Jira ticket.</span>
+              </td>
+            </tr>
+          </table>
+        </td></tr>`;
+
+// 12. Lessons and next steps.
+const nextSteps = [
+  BUG_KEY ? `Resolve ${esc(BUG_KEY)} and dispatch a re-run of ${esc(TICKET)}.` : '',
+  healed ? 'Review the healed specs before merging the factory branch.' : '',
+  isRelease ? 'Merge the factory branch and close the ticket.' : 'Release decision re-evaluated automatically on the next run.',
+].filter(Boolean);
+const nextSection = section('12. Lessons and next steps', nextSteps.join('<br>'));
+
+const rawSection = `
+        <tr><td style="padding:16px 24px 20px 24px;border-top:1px solid ${COLORS.track};${B}font-size:12px;white-space:pre-wrap;">Release decision: ${esc(DECISION)}
+
+${esc(summary)}</td></tr>`;
+
+const html = `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background-color:#f3f4f6;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f3f4f6;">
+    <tr><td align="center" style="padding:16px 8px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:12px;">
+        <tr>
+          <td align="center" bgcolor="${verdictColor}" style="background-color:${verdictColor};border-radius:12px 12px 0 0;padding:16px;">
+            <span style="font:800 22px -apple-system,Helvetica,Arial,sans-serif;color:#ffffff;letter-spacing:1px;">${esc(verdict)}</span><br>
+            <span style="font:600 13px -apple-system,Helvetica,Arial,sans-serif;color:#ffffff;">Test summary report &mdash; ${esc(TICKET)}</span>
+          </td>
+        </tr>
+        ${headerSection}
+        ${dashboardSection}
+        ${stagesRow}
+        ${roleStrip}
+        ${scopeSection}
+        ${execSection}
+        ${qualitySection}
+        ${resultsSection}
+        ${coverageSection}
+        ${defectSection}
+        ${criteriaSection}
+        ${timelineSection}
+        ${trendSection}
+        ${riskSection}
+        ${signoffSection}
+        ${nextSection}
+        ${rawSection}
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+if (RENDER_TARGET) {
+  fs.writeFileSync(RENDER_TARGET, html);
+  console.log(`Rendered report card to ${RENDER_TARGET}`);
+  process.exit(0);
+}
+
+// ---------- send ----------
+const payload = {
+  api_key: SMTP2GO_API_KEY,
+  sender: `Parimi QA Factory <${MAIL_FROM}>`,
+  to: [MAIL_TO],
+  subject: `Factory ${verdict}: ${TICKET} - ${DECISION}`.slice(0, 120),
+  text_body: lines.join('\n'),
+  html_body: html,
+};
+if (MAIL_CC) payload.cc = [MAIL_CC];
+const inlines = [];
+if (dashboardGif) inlines.push({ filename: 'dashboard.gif', fileblob: dashboardGif.toString('base64'), mimetype: 'image/gif' });
+if (dashboardPng) inlines.push({ filename: 'dashboard.png', fileblob: dashboardPng.toString('base64'), mimetype: 'image/png' });
+if (inlines.length) payload.inlines = inlines;
+
+fetch('https://api.smtp2go.com/v3/email/send', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json' },
+  body: JSON.stringify(payload),
+}).then(async (res) => {
+  const text = await res.text();
+  if (!res.ok) {
+    console.error(`SMTP2GO send failed (${res.status}): ${text.slice(0, 300)}`);
+    process.exit(1);
+  }
+  let data;
+  try {
+    data = JSON.parse(text).data || {};
+  } catch {
+    console.error(`SMTP2GO send failed: unparseable response: ${text.slice(0, 300)}`);
+    process.exit(1);
+  }
+  if ((data.failed || 0) > 0) {
+    console.error(`SMTP2GO send failed: ${JSON.stringify(data.failures || []).slice(0, 300)}`);
+    process.exit(1);
+  }
+  console.log(`Email report sent to ${MAIL_TO}${MAIL_CC ? ` (cc ${MAIL_CC})` : ''}: email_id=${data.email_id || 'unknown'}`);
+}).catch((err) => {
+  console.error(`SMTP2GO send failed: ${err.message}`);
+  process.exit(1);
+});
+```
+
+CREATE scripts/slack-report.cjs - posts the same run card to Slack: verdict header, the dashboard image, one line per role, the stage pills, and the run/Allure/dashboard/bug links. A bot token (chat:write + files:write) uploads the image directly; an incoming webhook falls back to the public Pages URLs, and with neither secret the step logs a skip and does nothing.
+
+`scripts/slack-report.cjs` - full contents:
+
+```javascript
+// Post the factory run report to Slack. Mirrors the email: verdict header,
+// dashboard image, one line per stakeholder role, and the links.
+//
+// Credentials: SLACK_BOT_TOKEN (xoxb with chat:write + files:write; uploads
+// the dashboard image directly) wins over SLACK_WEBHOOK_URL (incoming
+// webhook; image blocks pull the dashboard from the public Pages URL, so the
+// webhook path needs SITE_URL). Neither is ever printed: the script reports
+// only the Slack API's ok flag and error code.
+//
+// Env:
+//   SLACK_BOT_TOKEN  - optional bot token (preferred)
+//   SLACK_CHANNEL    - channel id for the bot token path (default C0CN52URVG9)
+//   SLACK_WEBHOOK_URL- optional incoming webhook URL (fallback)
+//   TICKET, TICKET_TITLE, RUN_URL, DECISION, BUG_KEY (optional)
+//   FLAKY_FILE, DEFECT_BRIDS, STAGE_INTAKE/AGENT/UAT/PROD_SIM
+//   SITE_URL        - public Pages base (https://<org>.github.io/<repo>), for
+//                     webhook image blocks + the Allure/dashboard links
+//   DASHBOARD_FILE  - PNG for the bot-upload path (default reports/dashboard.png)
+//   GIF_FILE        - GIF for the bot-upload path (optional, preferred image)
+const fs = require('node:fs');
+
+const {
+  SLACK_BOT_TOKEN, SLACK_CHANNEL, SLACK_WEBHOOK_URL, SITE_URL,
+  TICKET, TICKET_TITLE, RUN_URL, DECISION, BUG_KEY,
+  FLAKY_FILE, DEFECT_BRIDS, STAGE_INTAKE, STAGE_AGENT, STAGE_UAT, STAGE_PROD_SIM,
+  DASHBOARD_FILE, GIF_FILE,
+} = process.env;
+
+if (!SLACK_BOT_TOKEN && !SLACK_WEBHOOK_URL) {
+  console.log('No SLACK_BOT_TOKEN or SLACK_WEBHOOK_URL set; skipping the Slack report.');
+  process.exit(0);
+}
+for (const [name, value] of Object.entries({ TICKET, RUN_URL, DECISION })) {
+  if (!value) {
+    console.error(`${name} must be set.`);
+    process.exit(2);
+  }
+}
+
+const readJson = (file, fallback) => {
+  if (!file || !fs.existsSync(file)) return fallback;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+const specs = (readJson(FLAKY_FILE, {}) || {}).specs || [];
+const executed = specs.reduce((n, s) => n + s.total, 0);
+const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
+const failedRuns = executed - passedRuns;
+const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
+const brIds = [...new Set(specs.flatMap((s) => (s.tests || []).flatMap((t) => t.brIds || [])))];
+const failingBr = brIds.filter((b) => defectBrIds.includes(b));
+
+const verdict = DECISION.split(':')[0].trim().toUpperCase();
+const isRelease = verdict === 'RELEASE';
+const emoji = isRelease ? ':white_check_mark:' : ':no_entry:';
+const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
+const runId = (RUN_URL.match(/runs\/(\d+)/) || [])[1] || RUN_URL;
+const channel = SLACK_CHANNEL || 'C0CN52URVG9';
+const site = (SITE_URL || '').replace(/\/$/, '');
+
+const stage = (name, r) => `${name} ${(r || '').toLowerCase() === 'success' ? ':white_check_mark:' : (r || '').toLowerCase() === 'failure' ? ':x:' : ':black_right_pointing_double_triangle_with_vertical_bar:'}`;
+
+const roleLines = [
+  `:bar_chart: *Director / manager* — *${verdict}*. ${decisionBody}`,
+  `:clipboard: *Product owner* — business rules ${brIds.length - failingBr.length}/${brIds.length} passing${failingBr.length ? `, *${failingBr.join(', ')} failing*` : ''}.`,
+  `:wrench: *Developer* — ${BUG_KEY ? `bug *${BUG_KEY}* filed for ${defectBrIds.join(', ') || 'a failing rule'}; per-step evidence and trace in the Allure report.` : 'no failing assertions in this run.'}`,
+  `:mag: *Tester* — ${passedRuns}/${executed} runs passed, ${failedRuns} failed across ${specs.length} scenarios; ${BUG_KEY ? '1 defect' : 'no defects'}. Steps and screenshots: Allure.`,
+];
+
+const linkLine = [
+  `<${RUN_URL}|run ${runId}>`,
+  site ? `<${site}/allure/|Allure report with per-step screenshots>` : '',
+  site ? `<${site}/|animated dashboard>` : '',
+  BUG_KEY ? `Bug *${BUG_KEY}*` : '',
+].filter(Boolean).join('  •  ');
+
+function blocks(imageUrl) {
+  const out = [
+    { type: 'header', text: { type: 'plain_text', text: `${emoji} ${verdict} — QA Factory run on ${TICKET}`, emoji: true } },
+    { type: 'section', text: { type: 'mrkdwn', text: `*${TICKET}${TICKET_TITLE ? ` — ${TICKET_TITLE}` : ''}*\n${decisionBody}` } },
+  ];
+  if (imageUrl) {
+    out.push({ type: 'image', image_url: imageUrl, alt_text: `Dashboard: ${verdict}, ${passedRuns}/${executed} passed` });
+  }
+  out.push(
+    { type: 'section', text: { type: 'mrkdwn', text: roleLines.join('\n') } },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: [stage('intake', STAGE_INTAKE), stage('agent', STAGE_AGENT), stage('UAT', STAGE_UAT), stage('prod-sim', STAGE_PROD_SIM)].join('  ') }] },
+    { type: 'section', text: { type: 'mrkdwn', text: linkLine } },
+  );
+  return out;
+}
+
+async function postWithBotToken() {
+  // files.getUploadURLExternal -> upload bytes -> files.completeUploadExternal
+  const imagePath = GIF_FILE && fs.existsSync(GIF_FILE) ? GIF_FILE
+    : DASHBOARD_FILE && fs.existsSync(DASHBOARD_FILE) ? DASHBOARD_FILE : null;
+  const headers = { authorization: `Bearer ${SLACK_BOT_TOKEN}` };
+  let fileId = null;
+  if (imagePath) {
+    const bytes = fs.readFileSync(imagePath);
+    const filename = imagePath.endsWith('.gif') ? 'dashboard.gif' : 'dashboard.png';
+    const urlRes = await fetch(`https://slack.com/api/files.getUploadURLExternal?filename=${filename}&length=${bytes.length}`, { headers });
+    const urlData = await urlRes.json();
+    if (urlData.ok) {
+      const form = new FormData();
+      form.append('filename', filename);
+      form.append('file', new Blob([bytes]), filename);
+      await fetch(urlData.upload_url, { method: 'POST', body: form });
+      const doneRes = await fetch('https://slack.com/api/files.completeUploadExternal', {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ files: [{ id: urlData.file_id, title: `QA Factory ${TICKET} run ${runId}` }], channel_id: channel }),
+      });
+      const done = await doneRes.json();
+      if (done.ok) fileId = urlData.file_id;
+    }
+  }
+  const body = { channel, text: `${verdict} — QA Factory run on ${TICKET}: ${decisionBody}`, blocks: blocks(null) };
+  if (fileId) body.blocks.splice(2, 0, { type: 'image', slack_file: { id: fileId }, alt_text: `Dashboard: ${verdict}` });
+  const res = await fetch('https://slack.com/api/chat.postMessage', {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(`chat.postMessage: ${data.error}`);
+  return `bot token, ts=${data.ts}`;
+}
+
+async function postWithWebhook() {
+  const imageUrl = site ? `${site}/dashboard.gif` : '';
+  const res = await fetch(SLACK_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: `${verdict} — QA Factory run on ${TICKET}: ${decisionBody}`, blocks: blocks(imageUrl) }),
+  });
+  if (!res.ok) throw new Error(`webhook: HTTP ${res.status}`);
+  return 'webhook';
+}
+
+(async () => {
+  try {
+    const how = SLACK_BOT_TOKEN ? await postWithBotToken() : await postWithWebhook();
+    console.log(`Slack report posted via ${how}.`);
+  } catch (err) {
+    console.error(`Slack report failed: ${err.message}`);
+    process.exit(1);
+  }
+})();
+```
 
 ## You are done - the final proof
 

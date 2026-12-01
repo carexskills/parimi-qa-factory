@@ -44,6 +44,19 @@ wait_for_health() {
   return 1
 }
 
+# Private GHCR images need an authenticated pull; the Docker Hub course image
+# does not. Login only when the pinned image is on ghcr.io and a token exists.
+app_image=$(sed -n 's/^APP_IMAGE=//p' "$env_file")
+if [[ "$action" == "up" && "$app_image" == ghcr.io/* ]]; then
+  ghcr_token=${GH_TOKEN:-${GH_PR_TOKEN:-}}
+  if [[ -n "$ghcr_token" ]]; then
+    printf '%s' "$ghcr_token" | docker login ghcr.io -u token --password-stdin >/dev/null
+  else
+    echo "APP_IMAGE is on ghcr.io but no GH_TOKEN/GH_PR_TOKEN is set; the pull will fail." >&2
+    exit 1
+  fi
+fi
+
 case "$action" in
   up)
     "${compose[@]}" up -d

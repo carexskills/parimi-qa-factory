@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: factory-${{ github.event.inputs.ticket || 'poll' }}
@@ -39,6 +40,7 @@ jobs:
       ticket: ${{ steps.pick.outputs.ticket }}
       target_env: ${{ steps.pick.outputs.env }}
       branch: ${{ steps.pick.outputs.branch }}
+      title: ${{ steps.pick.outputs.title }}
     steps:
       - uses: actions/checkout@v4
       - name: Pick a ticket (read token)
@@ -97,6 +99,8 @@ jobs:
           chmod 600 environments/preview.secrets.env
       - name: Start preview
         run: bash scripts/env.sh up preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Smoke tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/preview.env)
@@ -115,6 +119,11 @@ jobs:
     environment: ${{ needs.intake.outputs.target_env }}
     permissions:
       contents: write
+      packages: read
+    env:
+      # Allure results for every Playwright run in this job (flaky check,
+      # heal rounds, final loop): merged into one report by the report job.
+      ALLURE_RESULTS_DIR: allure-results
     outputs:
       status: ${{ steps.loop.outputs.status || steps.flaky.outputs.status }}
       app_defect: ${{ steps.loop.outputs.app_defect || steps.flaky.outputs.app_defect }}
@@ -178,6 +187,8 @@ jobs:
           chmod 600 "environments/${{ needs.intake.outputs.target_env }}.secrets.env"
       - name: Start the target environment
         run: bash scripts/env.sh up "${{ needs.intake.outputs.target_env }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Export BASE_URL from the env file
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' "environments/${{ needs.intake.outputs.target_env }}.env")
@@ -287,6 +298,9 @@ jobs:
           set -e
           echo "rc=$RC" >> "$GITHUB_OUTPUT"
           if [ -s "$RUNNER_TEMP/flaky.json" ]; then
+            # Feed the report job's email card (uploaded with agent-evidence).
+            mkdir -p reports
+            cp "$RUNNER_TEMP/flaky.json" reports/flaky.json
             echo "app_defect=$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
             echo "defect_brids=$(jq -c .defectBrIds "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
             if [ "$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" = "true" ]; then
@@ -404,10 +418,16 @@ jobs:
           [ "$STATUS" = green ] || [ "$STATUS" = healed-green ] || [ "$STATUS" = app-defect ]
       - name: Push the branch
         id: push
+        env:
+          # The branch can carry workflow-file changes whenever the factory
+          # itself changed since the branch point. GITHUB_TOKEN is a GitHub
+          # App token and is refused those pushes, so use the PAT (which has
+          # the workflows permission) the same way PR creation already does.
+          GH_PR_TOKEN: ${{ secrets.CODEX_AUTH_PAT || secrets.GITHUB_TOKEN }}
         run: |
           git add -A
           git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: remaining artifacts"
-          git push -u origin "${{ needs.intake.outputs.branch }}"
+          git push "https://x-access-token:${GH_PR_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/${{ needs.intake.outputs.branch }}"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       - name: Upload run evidence
         if: always()
@@ -415,6 +435,7 @@ jobs:
         with:
           name: agent-evidence
           path: |
+            allure-results/
             reports/
             test-results/
             specs/plans/
@@ -485,6 +506,8 @@ jobs:
           else
             bash scripts/env.sh up uat
           fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Full suite on uat
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/uat.env)
@@ -518,6 +541,8 @@ jobs:
           chmod 600 environments/prod-sim.secrets.env
       - name: Start prod-sim
         run: bash scripts/env.sh up prod-sim
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Read-only tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/prod-sim.env)
@@ -535,8 +560,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: read
       pull-requests: write
+      pages: write
+      id-token: write
     env:
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
       JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
       JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
@@ -548,6 +577,19 @@ jobs:
       BRANCH: ${{ needs.intake.outputs.branch }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Download agent evidence (per-spec results for the email card)
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-evidence
+          path: .
       - name: Report pass
         if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result == 'success'
         run: |
@@ -643,6 +685,102 @@ jobs:
               echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
             fi
           } > "$RUNNER_TEMP/summary.md"
+      - name: Collect report context (timeline, trend, bug, duration)
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/report-context.cjs
+      - name: Render the dashboard infographic
+        if: always()
+        continue-on-error: true
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+        run: node scripts/report-dashboard.cjs
+      - name: Capture the animated dashboard as a GIF
+        if: always()
+        continue-on-error: true
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          ANIM: '1'
+          SHOT: '0'
+          HTML_OUT: reports/dashboard-animated.html
+        run: |
+          node scripts/report-dashboard.cjs
+          node scripts/report-gif.cjs
+      - name: Restore previous Allure history
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-history
+          path: allure-results/history
+      - name: Generate the Allure report and assemble the Pages site
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          mkdir -p site
+          if [ -d allure-results ] && ls allure-results/*-result.json >/dev/null 2>&1; then
+            npx allure generate allure-results --clean -o site/allure
+          else
+            echo "No Allure results in this run; skipping report generation."
+          fi
+          # Landing page: the animated dashboard; the static PNG/GIF stay
+          # addressable for the email and Slack image blocks.
+          if [ -f reports/dashboard-animated.html ]; then
+            cp reports/dashboard-animated.html site/index.html
+          elif [ -f reports/dashboard.html ]; then
+            cp reports/dashboard.html site/index.html
+          fi
+          cp -f reports/dashboard.png reports/dashboard.gif site/ 2>/dev/null || true
+          printf 'Run: %s\nAllure: %s/allure/\n' "$RUN_URL" "$SITE_URL" > site/run.txt
+      - name: Persist Allure history for the next run
+        if: always() && hashFiles('site/allure/history') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-history
+          path: site/allure/history
+          retention-days: 30
+          overwrite: true
+      - name: Publish the report site to GitHub Pages
+        if: always()
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+      - name: Upload the Pages artifact
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+      - name: Deploy to GitHub Pages
+        if: always()
+        continue-on-error: true
+        id: deploy
+        uses: actions/deploy-pages@v4
       - name: Email the run report
         if: always()
         continue-on-error: true
@@ -653,4 +791,40 @@ jobs:
           MAIL_CC: ${{ vars.MAIL_CC }}
           TICKET: ${{ needs.intake.outputs.ticket }}
           SUMMARY_FILE: ${{ runner.temp }}/summary.md
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          TIMELINE_FILE: reports/timeline.json
+          TREND_FILE: reports/trend.json
+          BUG_FILE: reports/bug.json
+          DASHBOARD_FILE: reports/dashboard.png
+          GIF_FILE: reports/dashboard.gif
+          ALLURE_URL: ${{ env.SITE_URL }}/allure/
+          DASH_URL: ${{ env.SITE_URL }}/
         run: node scripts/email-report.cjs
+      - name: Post the run report to Slack
+        if: always()
+        continue-on-error: true
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CHANNEL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          DASHBOARD_FILE: reports/dashboard.png
+          GIF_FILE: reports/dashboard.gif
+        run: node scripts/slack-report.cjs
