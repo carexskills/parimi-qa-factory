@@ -1,83 +1,49 @@
-# s7-l2 — The defect loop: planner, generator, healer
+# 7.2 The Planner → Generator → Healer defect loop (script)
 
-## Slides
+> [0:00-0:10] (Jira PP-101 with the factory's defect comment, the linked Bug PP-10, and the story's labels)
+> "This bug report was written by no human. An agent tested this story, refused to heal a real defect, hit its stop rule, and filed the bug itself. Today you learn the loop that makes that decision - and its most important rule: when to stop healing."
+> [HIGHLIGHT: the linked Bug PP-10 and the label history: agent-failed -> agent-done.]
 
-**Slide 1 — Title.** "The defect loop: planner, generator, healer." Navy/gold, SIA.
+> [0:10-0:35] (the planner prompt on screen)
+> "The planner reads the Jira ticket and writes one requirement file. One ticket becomes one testable requirement, with business rules named explicitly."
+> [HIGHLIGHT: the prompt's output contract: requirements/<ticket>.md.]
 
-**Slide 2 — The loop (only theory slide).** Three agents, one ticket:
-planner drafts the test plan (read-only), generator writes the tests
-(workspace-write), the suite runs, and the healer fixes ONLY broken tests -
-at most 3 rounds. Still red after 3? It is an app defect or a human problem:
-the factory writes a Bug ticket and stops. [Diagram: ticket -> plan -> tests
--> run -> (heal x3) -> done | defect.]
+> [0:35-1:00] (the generator prompt)
+> "The generator turns that requirement into executable Playwright specs, derived from the requirement and the business rules. No guessing, no orphan tests."
+> [HIGHLIGHT: the prompt's derivation rule.]
 
-**Slide 3 — Close.** Learner task + next lesson.
+> [1:00-1:25] (the healer prompt)
+> "And the healer fixes failing tests with hard limits: tests only, never the app, never the assertion that catches a real bug."
+> [HIGHLIGHT: the healer's forbidden zones.]
 
-## Video plan
+> [1:25-1:50] (a healer run page)
+> "The healer does not loop forever. After a bounded number of rounds the run stops and reports instead of guessing. The bug you saw at the start is exactly that path: the suite failed on a real app defect, the healer refused to touch the business-rule assertion, the run went red, and the factory filed the bug. The app was then fixed - and the next run went green."
+> [HIGHLIGHT: the healer rounds in the run log: run 46618077052 red, then run 46628160586 green after the app fix.]
 
-- Opening: a Jira ticket with the factory's defect comment on it (finished
-  product), then build the loop that wrote it.
-- One long pause: the agent job runs planner + generator (several minutes).
-  Narrate, stop recording, resume when the plan file exists.
-- Mask: nothing secret on screen, but keep the secrets page out of frame
-  if Settings is opened (CODEX_AUTH_JSON/CODEX_AUTH_PAT or OPENAI_API_KEY).
-- Deliverable for Resources: the healed-tests list from a real run (text
-  file), plus `.codex/prompts/healer.md`.
+> [1:50-2:15] (the jira-writeback defect path)
+> "On failure, the write-back does not pretend success. It files or updates the bug, labels the story agent-failed, and attaches the evidence."
+> [HIGHLIGHT: the defect branch of scripts/jira-writeback.cjs.]
 
-## Script
+> [2:15-3:00] (live: dispatch the factory at PP-101; intake claims it; pause during the agent job)
+> "Now watch the whole loop on a real ticket. I dispatch the factory... the intake claims the story... and the agent is now planning, generating, and healing."
+> [HIGHLIGHT: the intake comment on PP-101.]
+> [PAUSE during the agent job. Resume when the suite result is in.]
 
-[SCREEN: Jira PP-8 with the factory's comment and labels.]
-"This comment was written by no human. The factory tested a ticket, decided
-what broke, and reported it here with labels. [HIGHLIGHT: the label
-agent-failed -> agent-done transition.] Today you learn the loop that makes
-that decision - and its most important rule: when to stop healing."
+> [3:00-end] (the report job's write-back lines)
+> "Your turn: write your own healer rules file. The three change types the healer may never make are in your answer. The next lesson goes deeper into the healer itself."
+> [HIGHLIGHT: the run's write-back lines in the log.]
 
-[SCREEN: .codex/prompts/planner.md.]
-"Three agents share one ticket. The planner reads the acceptance criteria
-and drafts a plan - read-only, it cannot touch code. [ZOOM: the sandbox
-line in factory.yml: -s read-only.] Least privilege per agent, same as
-people."
+## Learner task
+Write `healer-rules-<name>.md` listing the three change types the healer may never make.
 
-[SCREEN: .codex/prompts/generator.md, then the generator step.]
-"The generator gets the plan and writes real Playwright tests with
-workspace-write. Why does the generator use the Playwright test MCP server?
-[HIGHLIGHT: .codex/config.toml.] So tests come out runnable, not plausible."
-
-[SCREEN: the healer step in factory.yml, the loop counter.]
-"Now the rule that keeps this honest. The healer may fix a broken TEST -
-never the app, never the assertion that catches a real bug - and only three
-times. [ZOOM: the round counter and the cap of 3.] Predict: why three and
-not ten?" [PAUSE 5s.] "Because a fourth heal means the suite is telling you
-something. A factory that heals forever hides defects."
-
-[SCREEN: scripts/jira-writeback.cjs, the defect path.]
-"When the cap is hit, this writes a Bug ticket with the failing BR-ID and
-links the run. The ticket leaves the agent queue - [HIGHLIGHT: the
-agent-failed label] - and a human takes over. The machine escalates; it does
-not negotiate."
-
-[SCREEN: dispatch factory.yml for PP-8 live.]
-"Watch it happen." [Narrate: intake claims the ticket, adds agent-running.]
-[STOP RECORDING for the agent job. Resume when the plan file appears in the
-log.] "The plan exists. Generator next." [STOP RECORDING; resume at the
-suite result.]
-
-[SCREEN: the report job log, the JSON write-back lines.]
-"Comment, label, status. [HIGHLIGHT: {\"labelled\": ...} line.] Every run
-ends in evidence a reviewer can open."
-
-**Learner task.** Read `.codex/prompts/healer.md` and answer in one
-paragraph: which three change types is the healer forbidden from making, and
-why does each protect defect detection? Deliverable:
-`healer-rules-<yourname>.md`.
-
-[Outro.]
-
-## Resources
-
-- .codex/prompts/planner.md, generator.md, healer.md
-- .codex/config.toml (Playwright test MCP)
-- scripts/jira-writeback.cjs (comment/label/defect commands)
-- docs/codex-in-ci.md (login, model availability, budgets)
-- Reference: factory runs 46315373074 (quota wall - what a hard stop looks
-  like), 46313223989 (auth failure)
+## How this lesson was assembled
+| Segment | Shot | Clip |
+| --- | --- | --- |
+| Opening | Jira PP-101 + linked Bug PP-10 | jira.mov |
+| Planner prompt | .codex/prompts/planner.md | planner.mov |
+| Generator prompt | .codex/prompts/generator.md | generator.mov |
+| Healer prompt | .codex/prompts/healer.md | healer.mov |
+| Healer cap | runs 46618077052 (red, filed PP-10) and 46628160586 (green after the app fix) | cap.mov |
+| Jira write-back defect path | scripts/jira-writeback.cjs | writeback.mov |
+| Live dispatch | factory.yml dispatch at PP-101 + intake claim | live.mov |
+| Close | the run's write-back lines | close.mov |
