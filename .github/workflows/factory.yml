@@ -328,6 +328,9 @@ jobs:
             reports/
             test-results/
             specs/plans/
+            tests/
+            pages/
+            fixtures/
           retention-days: 14
       - name: Write run manifest
         if: always()
