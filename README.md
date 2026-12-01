@@ -51,3 +51,47 @@ On every push, the CI check runs the free gitleaks CLI and scans the commit hist
 - `pages/` — Page objects.
 - `fixtures/` — Test data.
 - `reports/` — Playwright HTML reports.
+
+## Run the factory from Docker (second sample app)
+
+The factory ships as one pinned image: browsers, Codex, Allure, the factory
+scripts and an onboarding wizard. No secrets are baked in; you bring your own
+Jira tokens and Codex sign-in at runtime.
+
+```bash
+docker pull ghcr.io/carexskills/qa-factory:latest
+
+# 1. Onboard once: the wizard asks for your Jira site, tokens, Codex sign-in
+#    and your app's URL, writes .env (0600), then proves everything.
+docker run --rm -it \
+  -v qa-factory-home:/home/pwuser \
+  -v "$PWD/work:/work" \
+  ghcr.io/carexskills/qa-factory:latest \
+  node scripts/docker/init.cjs
+
+# 2. Any later day: check the toolbox and your configuration.
+docker run --rm \
+  -v qa-factory-home:/home/pwuser \
+  -v "$PWD/work:/work" \
+  ghcr.io/carexskills/qa-factory:latest \
+  node scripts/docker/doctor.cjs
+```
+
+Pointing at your own sample app instead of ParimiPractice: put your app's
+URL in `environments/int.env` (the wizard asks for it), replace the sample
+`specs/` and `business-rules/` with your own, and the same loop applies —
+plan, generate, verify, heal, report. Mount your project over
+`/opt/qa-factory/specs` to keep the image untouched:
+
+```bash
+docker run --rm -it \
+  -v "$PWD/my-specs:/opt/qa-factory/specs" \
+  -v qa-factory-home:/home/pwuser \
+  -v "$PWD/work:/work" \
+  ghcr.io/carexskills/qa-factory:latest
+```
+
+The image runs as the non-root `pwuser`; the base image is pinned by digest
+(`mcr.microsoft.com/playwright:v1.64.1-noble`). `docker.yml` builds, smokes
+(doctor + wizard-refusal + no-secrets checks) and publishes `:1.0.0`,
+`:latest` and `:sha-<commit>`.

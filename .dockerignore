@@ -1,0 +1,13 @@
+# Keep the image lean and free of anything secret or disposable.
+.git
+node_modules
+reports
+test-results
+allure-results
+site
+.env
+*.env.local
+environments/secrets*.env
+course-materials
+aligned-materials
+/tmp
