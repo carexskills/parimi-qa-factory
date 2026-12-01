@@ -129,7 +129,16 @@ jobs:
         run: |
           git config user.name "QA Factory Agent"
           git config user.email "skillsinaction+qa-agent@mail.instinct.com"
-          git checkout -B "${{ needs.intake.outputs.branch }}"
+          BRANCH="${{ needs.intake.outputs.branch }}"
+          # A rerun on the same ticket must continue the existing remote
+          # branch; branching from main diverges and the push is rejected
+          # (run 46541477174 failed exactly this way).
+          git fetch origin "$BRANCH" || true
+          if git rev-parse --verify --quiet "origin/$BRANCH" > /dev/null; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -B "$BRANCH"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
