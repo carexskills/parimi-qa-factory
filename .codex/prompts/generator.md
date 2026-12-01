@@ -32,6 +32,20 @@ Rules (the static gates fail the run otherwise):
   the state, and name it in your summary as "blocked: <missing capability>".
   Every scenario in the plan must produce a spec: the coverage gate fails the
   run when a scenario has no spec.
+- Negative scenarios (the rule refuses an action): perform the refused action
+  unconditionally and assert the refusal itself - the error message or the API
+  refusal status - then assert the state stayed unchanged. Never wrap the
+  refused action in a conditional such as `if (await cancel.count())` or
+  `if (await cancel.isEnabled())`: a skipped attempt passes silently on a
+  defective app. When the UI does not expose the action in the arranged state,
+  perform it through the app's REST API with the same role the rule governs
+  and assert the refusal status there.
+- Assertions belong to the scenario, never to setup or cleanup. Cleanup code
+  (try/finally, test hooks) must tolerate refusal: accept any 2xx/4xx, or use
+  a role allowed to perform the action, and never expect() a cleanup request
+  to succeed. A cleanup assertion that only passes when the app breaks the
+  rule inverts the test: green on the defect, red on the fix. The spec lint
+  (scripts/lint-specs.cjs) fails the run on expect() inside cleanup.
 - Run the new specs with `npx playwright test <spec>` and iterate until they
   pass. The full suite must stay green.
 - If a spec keeps failing and you have verified the failure is the APP breaking
