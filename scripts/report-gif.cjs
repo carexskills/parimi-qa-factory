@@ -11,7 +11,7 @@
 //   WIDTH       - capture width in CSS px (default 390)
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const HTML_FILE = process.env.HTML_FILE || path.join('reports', 'dashboard-animated.html');
 const GIF_OUT = process.env.GIF_OUT || path.join('reports', 'dashboard.gif');
@@ -54,8 +54,16 @@ if (!fs.existsSync(HTML_FILE)) {
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 1).padStart(3, '0')}.png`));
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 2).padStart(3, '0')}.png`));
 
+  // A GIF-capable ffmpeg must be on PATH: the workflows install it (the
+  // ubuntu-26.04 runner image dropped it), and Playwright's bundled ffmpeg
+  // cannot encode GIF (no palettegen/paletteuse filters).
+  if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) {
+    console.error('ffmpeg not found on PATH. Install it (apt-get install ffmpeg); the Playwright-bundled ffmpeg cannot encode GIF.');
+    process.exit(2);
+  }
+  const ffmpeg = 'ffmpeg';
   fs.mkdirSync(path.dirname(GIF_OUT), { recursive: true });
-  execFileSync('ffmpeg', [
+  execFileSync(ffmpeg, [
     '-y', '-framerate', String(FPS), '-i', path.join(frames, 'frame-%03d.png'),
     '-vf', `fps=${FPS},scale=${WIDTH}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4`,
     '-loop', '0', GIF_OUT,

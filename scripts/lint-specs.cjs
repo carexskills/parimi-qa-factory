@@ -11,6 +11,9 @@
 //      cleanup turns teardown into an unreviewed test of the app's behavior.
 //   2. No expect(...) inside test.afterEach / test.afterAll / test.beforeEach /
 //      test.beforeAll hooks, for the same reason.
+//   3. No test.use({ trace/screenshot/video: 'off' }). Evidence policy belongs
+//      to the factory config (full capture under ALLURE_RESULTS_DIR); a spec
+//      that switches it off strips the Allure report of its screenshots.
 //
 // Usage: node scripts/lint-specs.cjs [dir]   (default: tests)
 
@@ -72,6 +75,13 @@ for (const file of specFiles(root)) {
   scanned++;
   const raw = fs.readFileSync(file, 'utf8');
   const src = stripComments(raw);
+  const evidenceOff = src.match(/\btest\.use\s*\(\s*\{[^}]*\b(?:trace|screenshot|video)\s*:\s*['"]off['"]/);
+  if (evidenceOff) {
+    violations.push(
+      `${file}:${lineOf(src, evidenceOff.index)} - test.use() switches trace/screenshot/video off. ` +
+        'Evidence policy belongs to the factory config; remove the override.'
+    );
+  }
   for (const [start, end] of guardedBodies(src)) {
     const body = src.slice(start, end);
     const hit = body.search(/\bexpect\s*\(/);

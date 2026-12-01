@@ -74,7 +74,7 @@ Your turn, solution: your one-line review comment naming the single most
 important thing to verify before merging an agent PR. Common mistake:
 reviewing only the new tests and skipping the healed ones.
 
-**Resources:** .github/workflows/factory.yml; .gitleaks.toml. **Script/
+**Resources:** .github/workflows/factory.yml; scripts/phi-scan.cjs. **Script/
 slides:** s7-l3-git-review.md. **Checkpoint tag:** s7-l3.
 
 ## 7.4 Reports People Can Trust: Jira Write-Back and Evidence (est. 5-6 min)
@@ -92,7 +92,7 @@ Your turn, solution: your evidence file for one run - comment link, label
 state, artifact list and summary screenshot. Common mistake: reporting a
 result with no link back to the run that produced it.
 
-**Resources:** scripts/jira-writeback.cjs; scripts/docs-drift.sh;
+**Resources:** scripts/jira-writeback.cjs; scripts/drift-check.cjs;
 docs/jira-api-tokens.md. **Script/slides:** s7-l4-reports.md.
 **Checkpoint tag:** s7-l4.
 

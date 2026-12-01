@@ -416,6 +416,14 @@ jobs:
             echo "healed_files=$HEALED_FILES"
           } >> "$GITHUB_OUTPUT"
           [ "$STATUS" = green ] || [ "$STATUS" = healed-green ] || [ "$STATUS" = app-defect ]
+      - name: Preserve the flaky report for the report job
+        if: always()
+        run: |
+          # The test loop's Playwright HTML reporter wipes reports/ when it
+          # writes its own report, erasing the flaky step's copy. Re-copy
+          # after the loop so the evidence upload always carries it.
+          mkdir -p reports
+          cp "$RUNNER_TEMP/flaky.json" reports/flaky.json 2>/dev/null || true
       - name: Push the branch
         id: push
         env:
@@ -685,6 +693,10 @@ jobs:
               echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
             fi
           } > "$RUNNER_TEMP/summary.md"
+      - name: Rebuild the flaky report from Allure results when missing
+        if: always()
+        continue-on-error: true
+        run: node scripts/report-inputs.cjs
       - name: Collect report context (timeline, trend, bug, duration)
         if: always()
         continue-on-error: true
@@ -726,6 +738,10 @@ jobs:
           SHOT: '0'
           HTML_OUT: reports/dashboard-animated.html
         run: |
+          # ubuntu-26.04 runners dropped ffmpeg from the image, and
+          # Playwright's bundled ffmpeg cannot encode GIF (no palette
+          # filters), so install the real thing.
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           node scripts/report-dashboard.cjs
           node scripts/report-gif.cjs
       - name: Restore previous Allure history

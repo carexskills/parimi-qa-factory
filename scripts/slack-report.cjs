@@ -26,7 +26,9 @@ const {
   DASHBOARD_FILE, GIF_FILE,
 } = process.env;
 
-if (!SLACK_BOT_TOKEN && !SLACK_WEBHOOK_URL) {
+// SLACK_DRYRUN=1 prints the exact message JSON instead of posting: local
+// verification of the canonical numbers without touching the channel.
+if (process.env.SLACK_DRYRUN !== '1' && !SLACK_BOT_TOKEN && !SLACK_WEBHOOK_URL) {
   console.log('No SLACK_BOT_TOKEN or SLACK_WEBHOOK_URL set; skipping the Slack report.');
   process.exit(0);
 }
@@ -41,16 +43,23 @@ const readJson = (file, fallback) => {
   if (!file || !fs.existsSync(file)) return fallback;
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
 };
-const specs = (readJson(FLAKY_FILE, {}) || {}).specs || [];
-const executed = specs.reduce((n, s) => n + s.total, 0);
-const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
-const failedRuns = executed - passedRuns;
-const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
-const brIds = [...new Set(specs.flatMap((s) => (s.tests || []).flatMap((t) => t.brIds || [])))];
-const failingBr = brIds.filter((b) => defectBrIds.includes(b));
 
 const verdict = DECISION.split(':')[0].trim().toUpperCase();
 const isRelease = verdict === 'RELEASE';
+
+// Canonical totals: the same numbers the dashboard and email show
+// (scripts/report-totals.cjs). First-window wobbles a RELEASE re-proved
+// green are reported as healed flaky retries, never as failures.
+const { computeTotals } = require('./report-totals.cjs');
+const totals = computeTotals(readJson(FLAKY_FILE, null), { isRelease });
+const specs = totals.specs;
+const executed = totals.executed;
+const passedRuns = totals.passedFinal;
+const failedRuns = totals.failedFinal;
+const flakyRetries = totals.flakyRetries;
+const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
+const brIds = [...new Set(specs.flatMap((s) => s.brIds || []))];
+const failingBr = brIds.filter((b) => defectBrIds.includes(b));
 const emoji = isRelease ? ':white_check_mark:' : ':no_entry:';
 const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
 const runId = (RUN_URL.match(/runs\/(\d+)/) || [])[1] || RUN_URL;
@@ -63,7 +72,7 @@ const roleLines = [
   `:bar_chart: *Director / manager* — *${verdict}*. ${decisionBody}`,
   `:clipboard: *Product owner* — business rules ${brIds.length - failingBr.length}/${brIds.length} passing${failingBr.length ? `, *${failingBr.join(', ')} failing*` : ''}.`,
   `:wrench: *Developer* — ${BUG_KEY ? `bug *${BUG_KEY}* filed for ${defectBrIds.join(', ') || 'a failing rule'}; per-step evidence and trace in the Allure report.` : 'no failing assertions in this run.'}`,
-  `:mag: *Tester* — ${passedRuns}/${executed} runs passed, ${failedRuns} failed across ${specs.length} scenarios; ${BUG_KEY ? '1 defect' : 'no defects'}. Steps and screenshots: Allure.`,
+  `:mag: *Tester* — ${passedRuns}/${executed} runs passed in the final state, ${failedRuns} failed across ${specs.length} scenarios${flakyRetries ? `; ${totals.flakyNote}` : ''}; ${BUG_KEY ? '1 defect' : 'no defects'}. Steps and screenshots: Allure.`,
 ];
 
 const linkLine = [
@@ -79,7 +88,7 @@ function blocks(imageUrl) {
     { type: 'section', text: { type: 'mrkdwn', text: `*${TICKET}${TICKET_TITLE ? ` — ${TICKET_TITLE}` : ''}*\n${decisionBody}` } },
   ];
   if (imageUrl) {
-    out.push({ type: 'image', image_url: imageUrl, alt_text: `Dashboard: ${verdict}, ${passedRuns}/${executed} passed` });
+    out.push({ type: 'image', image_url: imageUrl, alt_text: `Dashboard: ${verdict}, ${passedRuns}/${executed} passed in the final state` });
   }
   out.push(
     { type: 'section', text: { type: 'mrkdwn', text: roleLines.join('\n') } },
@@ -137,7 +146,10 @@ async function postWithWebhook() {
   return 'webhook';
 }
 
-(async () => {
+if (process.env.SLACK_DRYRUN === '1') {
+  const site0 = (SITE_URL || '').replace(/\/$/, '');
+  console.log(JSON.stringify(blocks(site0 ? `${site0}/dashboard.gif` : ''), null, 2));
+} else (async () => {
   try {
     const how = SLACK_BOT_TOKEN ? await postWithBotToken() : await postWithWebhook();
     console.log(`Slack report posted via ${how}.`);

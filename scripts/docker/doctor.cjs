@@ -7,7 +7,7 @@
 //   node scripts/docker/doctor.cjs --self     toolbox only (used by docker.yml e2e)
 //
 // Exit code 0 when every check passes, 1 otherwise.
-const { execFileSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -19,14 +19,17 @@ const ok = (name, detail) => console.log(`ok    ${name}${detail ? ` - ${detail}`
 const fail = (name, detail) => { failures += 1; console.log(`FAIL  ${name}${detail ? ` - ${detail}` : ''}`); };
 
 const versionOf = (cmd, args, match) => {
-  try {
-    const out = execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const m = out.match(match);
-    return m ? m[1] : out.trim().split('\n')[0];
-  } catch {
-    return null;
-  }
+  // Some tools (java) print their version on stderr.
+  const res = spawnSync(cmd, args, { encoding: 'utf8' });
+  if (res.error) return null;
+  const out = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+  const m = out.match(match);
+  return m ? m[1] : out.split('\n')[0] || null;
 };
+
+// The GIF capture needs a full ffmpeg on PATH: Playwright's bundled ffmpeg
+// cannot encode GIF (no palette filters).
+const ffmpegPath = () => (versionOf('ffmpeg', ['-version'], /version (\S+)/) ? 'ffmpeg' : null);
 
 // --- Toolbox ---------------------------------------------------------------
 const nodeMajor = Number(process.versions.node.split('.')[0]);
@@ -35,8 +38,8 @@ if (nodeMajor >= 22) ok('node', process.versions.node); else fail('node', `${pro
 const pw = versionOf('npx', ['playwright', '--version'], /([\d.]+)/);
 if (pw) ok('playwright', pw); else fail('playwright', 'npx playwright --version failed');
 
-const ffmpeg = versionOf('ffmpeg', ['-version'], /version (\S+)/);
-if (ffmpeg) ok('ffmpeg', ffmpeg); else fail('ffmpeg', 'not found (dashboard GIF capture needs it)');
+const ffmpeg = ffmpegPath();
+if (ffmpeg) ok('ffmpeg', 'on PATH'); else fail('ffmpeg', 'not found on PATH (GIF capture needs a full ffmpeg)');
 
 const java = versionOf('java', ['-version'], /"([^"]+)"/);
 if (java) ok('java', java); else fail('java', 'not found (Allure generation needs a JRE >= 11)');

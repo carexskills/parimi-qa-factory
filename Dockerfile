@@ -5,8 +5,8 @@
 # flaky check -> heal -> report, plus the dashboard/Allure evidence pack.
 #
 # Base: the official Playwright image, pinned by digest. It already carries
-# the browsers, their system dependencies, ffmpeg (dashboard GIF capture)
-# and a Node LTS runtime.
+# the browsers, their system dependencies and a Node LTS runtime; ffmpeg
+# (dashboard GIF capture) and a JRE (Allure) are added below.
 FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
 
 LABEL org.opencontainers.image.title="Parimi QA Factory" \
@@ -20,6 +20,7 @@ USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       openjdk-21-jre-headless \
+      ffmpeg \
       git \
       curl \
       ca-certificates \

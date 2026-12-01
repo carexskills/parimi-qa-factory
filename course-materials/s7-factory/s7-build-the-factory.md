@@ -38,8 +38,11 @@ drift when a check keeps failing.
 
 Follow the setup guide (s7-setup-guide.md) steps 1-5: fork the repo and
 enable Actions, create the Jira project and one `qa-agent` ticket, mint
-the two scoped tokens, create the OpenAI key with a monthly cap, then set
-the seven repo secrets (`OPENAI_API_KEY`, `JIRA_EMAIL`, `JIRA_BASE_URL`
+the two scoped tokens, set up codex auth - an OpenAI API key with a
+monthly cap, or the ChatGPT-account auth bundle (`auth.json` plus a personal
+access token) - then set the repo secrets (`CODEX_AUTH_JSON` +
+`CODEX_AUTH_PAT` for ChatGPT-account auth, or `OPENAI_API_KEY` for API-key
+auth, plus `JIRA_EMAIL`, `JIRA_BASE_URL`
 (gateway URL), `JIRA_API_TOKEN_READ`, `JIRA_API_TOKEN_WRITE`, `JWT_SECRET`,
 `PARIMIPRACTICE_TOTP_SECRET`) and the repo variable `CODEX_MODEL`.
 
@@ -106,8 +109,11 @@ agents actually read them. Replace the whole file with:
 **Start your Codex session** at the repo root (once per terminal):
 
 ```bash
+# ChatGPT-account auth: place your auth.json at ~/.codex/auth.json and export
+#   CODEX_AUTH_PAT=<your personal access token>
+# API-key auth:
 printenv OPENAI_API_KEY | codex login --with-api-key
-export CODEX_MODEL=<the codex model your key may use - setup guide step 4>
+export CODEX_MODEL=<the codex model your auth may use - setup guide step 4>
 codex
 ```
 
@@ -349,6 +355,9 @@ Check 6 (uses your OpenAI key, a few cents):
 
 ```bash
 ls .codex/prompts/
+# ChatGPT-account auth: place your auth.json at ~/.codex/auth.json and export
+#   CODEX_AUTH_PAT=<your personal access token>
+# API-key auth:
 printenv OPENAI_API_KEY | codex login --with-api-key
 codex exec --trust --ephemeral --skip-git-repo-check -s read-only \
   -m "$CODEX_MODEL" -c model_reasoning_effort='"low"' "Reply with the word ok"
@@ -600,7 +609,9 @@ Jobs:
   promote.yml's stage shape does (same secrets-file pattern, same
   teardown with if: always()).
 - agent (permissions contents: write): install and authenticate the codex
-  CLI (`npm install -g "@openai/codex@${CODEX_VERSION}"`, then
+  CLI (`npm install -g "@openai/codex@${CODEX_VERSION}"`, then authenticate:
+  write `CODEX_AUTH_JSON` to `~/.codex/auth.json` when ChatGPT-account auth
+  is set, otherwise
   `printenv OPENAI_API_KEY | codex login --with-api-key`), then run the
   loop with `codex exec --trust --ephemeral --skip-git-repo-check -m
   "${{ vars.CODEX_MODEL }}"`: the planner with -s read-only and

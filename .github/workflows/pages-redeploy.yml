@@ -1,0 +1,126 @@
+# Rebuild and redeploy the Pages report site for a past factory run.
+# Recovery tool: the factory's report job deploys on every run; this rebuilds
+# the same site from that run's stored artifacts when a report bug (fixed
+# later) left the live site wrong, without re-running the whole factory.
+name: pages-redeploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Factory run id whose evidence artifact rebuilds the site'
+        required: true
+        type: string
+      ticket:
+        description: 'Jira issue key of that run (e.g. PP-4)'
+        required: true
+        type: string
+      ticket_title:
+        description: 'Ticket title (for the dashboard header)'
+        required: false
+        type: string
+      decision:
+        description: 'The run verdict line, e.g. RELEASE or HOLD: app defect ...'
+        required: true
+        type: string
+      bug_key:
+        description: 'Filed bug key for HOLD runs (optional)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Download the run's evidence and Allure history
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-evidence
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .
+      - name: Restore the run's Allure history
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-history
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: allure-results/history
+      - name: Read the run's stage results
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/jobs" --jq '.jobs[] | .name + "=" + .conclusion' > "$RUNNER_TEMP/jobs.txt"
+          stage() { grep -i "^$1=" "$RUNNER_TEMP/jobs.txt" | head -1 | cut -d= -f2; }
+          {
+            echo "STAGE_INTAKE=$(stage intake)"
+            echo "STAGE_AGENT=$(stage agent)"
+            echo "STAGE_UAT=$(stage uat)"
+            echo "STAGE_PROD_SIM=$(stage prod-sim)"
+          } >> "$GITHUB_ENV"
+          cat "$GITHUB_ENV" | tail -4
+      - name: Rebuild the flaky report from Allure results when missing
+        run: node scripts/report-inputs.cjs
+      - name: Collect report context (timeline, trend, bug, duration)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run_id }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
+          BUG_KEY: ${{ inputs.bug_key }}
+        run: node scripts/report-context.cjs
+      - name: Render the dashboard and capture the GIF
+        env:
+          TICKET: ${{ inputs.ticket }}
+          TICKET_TITLE: ${{ inputs.ticket_title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run_id }}
+          DECISION: ${{ inputs.decision }}
+          BUG_KEY: ${{ inputs.bug_key }}
+          FLAKY_FILE: reports/flaky.json
+          ENV_NAME: int
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          node scripts/report-dashboard.cjs
+          ANIM=1 SHOT=0 HTML_OUT=reports/dashboard-animated.html node scripts/report-dashboard.cjs
+          node scripts/report-gif.cjs
+      - name: Generate the Allure report and assemble the site
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          if [ -d allure-results ] && ls allure-results/*-result.json >/dev/null 2>&1; then
+            npx allure generate allure-results --clean -o site/allure
+          fi
+          if [ -f reports/dashboard-animated.html ]; then
+            cp reports/dashboard-animated.html site/index.html
+          elif [ -f reports/dashboard.html ]; then
+            cp reports/dashboard.html site/index.html
+          fi
+          cp -f reports/dashboard.png reports/dashboard.gif site/ 2>/dev/null || true
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

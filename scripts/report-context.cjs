@@ -115,11 +115,16 @@ async function main() {
   }
   write('timeline.json', timeline);
 
-  // Trend: recent factory runs, newest first, current run excluded.
+  // Trend: recent factory runs, newest first. Only EARLIER runs of the
+  // factory workflow itself: the workflow_id query parameter is not always
+  // honoured, and ci.yml/docker.yml/pages-redeploy runs otherwise leak in
+  // (run 46628160586's email listed newer ci/docker runs as "trend").
   const trend = [];
-  const runs = await gh(`/actions/runs?workflow_id=factory.yml&per_page=10`);
+  const runs = await gh(`/actions/runs?workflow_id=factory.yml&per_page=30`);
   for (const run of (runs && runs.workflow_runs) || []) {
-    if (String(run.id) === runId) continue;
+    if (String(run.id) === runId) continue; // this run is the report's subject
+    if (run.path && run.path !== '.github/workflows/factory.yml') continue;
+    if (runId && Number(run.id) > Number(runId)) continue; // never list newer runs
     if (!run.conclusion) continue; // still running: not a result yet
     if (trend.length >= 5) break;
     trend.push({

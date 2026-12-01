@@ -112,24 +112,35 @@ const defectBrIds = (() => {
   try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; }
 })();
 
+// Canonical totals: the same numbers the dashboard and Slack report show
+// (scripts/report-totals.cjs). First-window wobbles a RELEASE re-proved
+// green are reported as healed flaky retries, never as failures.
+const { computeTotals } = require('./report-totals.cjs');
+const totals = computeTotals(readJson(FLAKY_FILE, null), { isRelease });
+
 function loadSpecs() {
-  const data = readJson(FLAKY_FILE, null);
-  if (!data) return [];
-  return (data.specs || []).map((s) => {
-    const healed = healedList.some((h) => s.file.endsWith(h));
-    const key = s.verdict === 'deterministic' ? 'fail' : s.verdict === 'flaky' || healed ? 'flaky' : 'pass';
-    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
-    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
-    return { title, passedCount: s.passedCount, total: s.total, pct: s.total ? Math.round((s.passedCount / s.total) * 100) : 0, color: COLORS[key], healed, brIds };
+  return totals.specs.map((s) => {
+    const healed = s.healed || healedList.some((h) => s.file.endsWith(h));
+    const key = s.failedFinal > 0 ? 'fail' : healed ? 'flaky' : 'pass';
+    return {
+      title: s.title, file: s.file,
+      passedCount: s.passedFinal, passedFirst: s.passedFirst,
+      flakyRetries: s.flakyRetries, failedFinal: s.failedFinal,
+      total: s.total,
+      pct: s.total ? Math.round((s.passedFinal / s.total) * 100) : 0,
+      color: COLORS[key], healed, brIds: s.brIds,
+    };
   });
 }
 const specs = loadSpecs();
 
-const executed = specs.reduce((n, s) => n + s.total, 0);
-const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
-const failedRuns = executed - passedRuns;
-const blocked = 0;
-const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
+const executed = totals.executed;
+const passedRuns = totals.passedFinal;
+const passedClean = totals.passedClean;
+const failedRuns = totals.failedFinal;
+const flakyRetries = totals.flakyRetries;
+const blocked = totals.blocked;
+const passRate = totals.passRate;
 const healed = specs.filter((s) => s.healed).length;
 const failedSpecs = specs.filter((s) => s.color === COLORS.fail);
 const flakySpecs = specs.filter((s) => s.color === COLORS.flaky);
@@ -152,9 +163,13 @@ const dashboardGif = (() => {
   if (!GIF_FILE || !fs.existsSync(GIF_FILE)) return null;
   try { return fs.readFileSync(GIF_FILE); } catch { return null; }
 })();
-const dashboardSection = dashboardGif || dashboardPng ? `
+// Exactly one inline dashboard image. RENDER_ONLY renders (for a manual
+// mailbox send) reference cid:dashboard.gif even without local bytes: the
+// sender attaches the GIF with that Content-ID at send time.
+const dashboardCid = dashboardGif || (!dashboardPng && RENDER_TARGET) ? 'dashboard.gif' : 'dashboard.png';
+const dashboardSection = dashboardGif || dashboardPng || RENDER_TARGET ? `
         <tr><td style="padding:14px 24px 0 24px;">
-          <img src="cid:${dashboardGif ? 'dashboard.gif' : 'dashboard.png'}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
+          <img src="cid:${dashboardCid}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
           <div style="padding-top:6px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;">${ALLURE_URL ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Interactive Allure report (per-step screenshots, history)</a>` : ''}${ALLURE_URL && DASH_URL ? ' &middot; ' : ''}${DASH_URL ? `<a href="${esc(DASH_URL)}" style="color:${COLORS.info};">Animated dashboard</a>` : ''}</div>` : ''}
         </td></tr>` : '';
 
@@ -177,24 +192,30 @@ const section = (title, body) => `
 const seg = (w, color, first, last, h) => w <= 0 ? '' : `<td width="${w}%" height="${h || 10}" bgcolor="${color}" style="background-color:${color};${first && last ? 'border-radius:5px;' : first ? 'border-radius:5px 0 0 5px;' : last ? 'border-radius:0 5px 5px 0;' : ''}font-size:0;line-height:0;">&nbsp;</td>`;
 
 function barRow(spec) {
-  const failed = spec.total - spec.passedCount;
-  const passW = spec.pct;
-  const failW = failed > 0 ? 100 - spec.pct : 0;
-  const trackW = 100 - passW - failW;
+  // Segments: clean passes (green), healed first-window flaky retries
+  // (amber, explicit), final failures (red). Counts show the final state.
+  const cleanW = spec.total ? Math.round(((spec.passedFirst) / spec.total) * 100) : 0;
+  const flakyW = spec.total ? Math.round((spec.flakyRetries / spec.total) * 100) : 0;
+  const failW = spec.failedFinal > 0 ? Math.max(0, 100 - cleanW - flakyW) : 0;
+  const trackW = Math.max(0, 100 - cleanW - flakyW - failW);
+  const note = spec.flakyRetries
+    ? ` <span style="color:${COLORS.flaky};">(${spec.flakyRetries} flaky retr${spec.flakyRetries === 1 ? 'y' : 'ies'}, healed)</span>`
+    : spec.healed ? ` <span style="color:${COLORS.flaky};">(healed)</span>` : '';
   return `
               <tr>
                 <td style="padding:8px 0 0 0;font:600 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">
-                  ${esc(spec.title)}${spec.healed ? ` <span style="color:${COLORS.flaky};">(healed)</span>` : ''}
+                  ${esc(spec.title)}${note}
                 </td>
-                <td align="right" style="padding:8px 0 0 0;font:700 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${spec.passedCount}/${spec.total}</td>
+                <td align="right" style="padding:8px 0 0 0;font:700 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${spec.passedCount}/${spec.total} final</td>
               </tr>
               <tr>
                 <td colspan="2" style="padding:3px 0 5px 0;">
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
                     <tr>
-                      ${seg(passW, COLORS.pass, true, failW === 0 && trackW === 0)}
-                      ${seg(failW, COLORS.fail, passW === 0, trackW === 0)}
-                      ${seg(trackW, COLORS.track, passW === 0 && failW === 0, true)}
+                      ${seg(cleanW, COLORS.pass, true, flakyW === 0 && failW === 0 && trackW === 0)}
+                      ${seg(flakyW, COLORS.flaky, cleanW === 0, failW === 0 && trackW === 0)}
+                      ${seg(failW, COLORS.fail, cleanW === 0 && flakyW === 0, trackW === 0)}
+                      ${seg(trackW, COLORS.track, cleanW === 0 && flakyW === 0 && failW === 0, true)}
                     </tr>
                   </table>
                 </td>
@@ -271,7 +292,7 @@ const roleStrip = `
             ${roleLine('DIRECTOR / MGR', '#6366f1', `<b>${esc(verdict)}</b>, ${esc(quality.risk.toLowerCase())} risk. ${esc(decisionBody)} Sign-off: product owner (section 11).`)}
             ${roleLine('PRODUCT OWNER', '#0e7490', `Business rules: ${passingBr}/${brCoverage.length || 0} passing${defectBrIds.length ? `, <b style="color:${COLORS.fail};">${esc(defectBrIds.join(', '))} failing</b>` : ''}. ${isRelease ? 'The acceptance-criteria basis is met; release advised.' : 'Release held until the failing rule is fixed (sections 5 and 10).'}`)}
             ${roleLine('DEVELOPER', '#b45309', appDefect ? `Deterministic failure in &quot;${esc((failedSpecs[0] || {}).title || 'see summary')}&quot; (${esc(defectBrIds.join(', '))}). Bug ${BUG_KEY ? `<a href="${esc(JIRA_BASE_URL || '')}/browse/${esc(BUG_KEY)}" style="color:${COLORS.info};">${esc(BUG_KEY)}</a>` : 'filed'}. Step-by-step evidence and trace: ${evidenceLink}.` : healed ? `No failing assertions. ${healed} spec(s) were healed within assertion freeze and need human review (section 10).` : 'No failing assertions in this run; nothing to fix.')}
-            ${roleLine('TESTER', '#15803d', `${passedRuns}/${executed} scenario runs passed, ${failedRuns} failed, ${blocked} blocked across ${specs.length} scenarios; ${BUG_KEY ? '1 defect filed' : 'no defects'}. Per-scenario steps, screenshots and run history: ${evidenceLink}.`)}
+            ${roleLine('TESTER', '#15803d', `${passedRuns}/${executed} scenario runs passed in the final state, ${failedRuns} failed, ${blocked} blocked across ${specs.length} scenarios${flakyRetries ? `; ${esc(totals.flakyNote)}` : ''}; ${BUG_KEY ? '1 defect filed' : 'no defects'}. Per-scenario steps, screenshots and run history: ${evidenceLink}.`)}
           </table>
         </td></tr>`;
 
@@ -294,14 +315,16 @@ const light = (name, color, active) => `
 const characteristics = [
   {
     name: 'Functional correctness',
-    note: `${passedRuns}/${executed} scenario runs pass the approved business rules`,
+    note: `${passedRuns}/${executed} scenario runs pass the approved business rules${flakyRetries ? ' in the final state' : ''}`,
     ok: failedRuns === 0,
     assessed: true,
   },
   {
     name: 'Reliability',
-    note: 'every scenario must pass 3 consecutive runs (flaky check)',
-    ok: failedSpecs.length === 0 && flakySpecs.length === 0,
+    note: flakyRetries
+      ? `every scenario passes 3 consecutive runs in the final state; ${totals.flakyNote}`
+      : 'every scenario must pass 3 consecutive runs (flaky check)',
+    ok: failedRuns === 0,
     assessed: true,
   },
   {
@@ -349,20 +372,21 @@ const stackedBar = executed ? `
             <tr>
               <td style="padding:4px 0 6px 0;">
                 <span style="font:800 26px -apple-system,Helvetica,Arial,sans-serif;color:${passRate === 100 ? COLORS.pass : COLORS.fail};">${passRate}%</span>
-                <span style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};"> pass rate over ${executed} scenario runs</span>
+                <span style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};"> pass rate (final state) over ${executed} scenario runs</span>
               </td>
             </tr>
             <tr><td>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
                 <tr>
-                  ${seg(passedRuns ? Math.round((passedRuns / executed) * 100) : 0, COLORS.pass, true, failedRuns === 0, 14)}
-                  ${seg(failedRuns ? 100 - Math.round((passedRuns / executed) * 100) : 0, COLORS.fail, passedRuns === 0, true, 14)}
+                  ${seg(passedClean ? Math.round((passedClean / executed) * 100) : 0, COLORS.pass, true, flakyRetries === 0 && failedRuns === 0, 14)}
+                  ${seg(flakyRetries ? Math.round((flakyRetries / executed) * 100) : 0, COLORS.flaky, passedClean === 0, failedRuns === 0, 14)}
+                  ${seg(failedRuns ? Math.max(0, 100 - Math.round((passedClean / executed) * 100) - Math.round((flakyRetries / executed) * 100)) : 0, COLORS.fail, passedClean === 0 && flakyRetries === 0, true, 14)}
                 </tr>
               </table>
             </td></tr>
             <tr>
               <td style="padding:4px 0 0 0;font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};">
-                ${dot(COLORS.pass)} passed ${passedRuns} &nbsp; ${dot(COLORS.fail)} failed ${failedRuns} &nbsp; ${dot(COLORS.skip)} blocked ${blocked}
+                ${dot(COLORS.pass)} passed ${passedClean} &nbsp; ${flakyRetries ? `${dot(COLORS.flaky)} flaky, healed ${flakyRetries} &nbsp; ` : ''}${dot(COLORS.fail)} failed ${failedRuns} &nbsp; ${dot(COLORS.skip)} blocked ${blocked}
               </td>
             </tr>
           </table>` : '<i>No scenario data available; see the text summary below.</i>';
@@ -373,10 +397,11 @@ const resultsSection = `
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
             ${specs.map(barRow).join('\n')}
             ${resultsRow('Executed test runs', String(executed), false)}
-            ${resultsRow('Passed', String(passedRuns), false)}
-            ${resultsRow('Failed', String(failedRuns), false)}
+            ${resultsRow('Passed (final state)', String(passedRuns), false)}
+            ${resultsRow('Failed (final state)', String(failedRuns), false)}
+            ${resultsRow('Flaky retries (healed)', String(flakyRetries), false)}
             ${resultsRow('Blocked', String(blocked), false)}
-            ${resultsRow(`Pass rate (${specs.length} scenarios)`, `${passRate}%`, true)}
+            ${resultsRow(`Pass rate, final state (${specs.length} scenarios)`, `${passRate}%`, true)}
           </table>
         </td></tr>`;
 
@@ -505,8 +530,12 @@ if (skippedStages.length && !isRelease) {
   ]);
 }
 if (healed) {
+  const healedNames = [...new Set([
+    ...totals.flakySpecs.map((s) => `'${s.title}'`),
+    ...healedList,
+  ])];
   risks.push([
-    `Healed specs (${healedList.map(esc).join(', ')}) may hide real failures`,
+    `Healed specs (${healedNames.map(esc).join(', ')}) may hide real failures`,
     'Assertions were frozen; human review required before merge',
   ]);
 }

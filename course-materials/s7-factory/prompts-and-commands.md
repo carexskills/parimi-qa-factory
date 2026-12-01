@@ -220,11 +220,15 @@ Common mistake: treating a crashed run's lock as an incident instead of letting 
 
 ## 7.6 Maintenance
 
-The model-availability probe - ask the key what it may use:
+The model-availability probe - ask the auth what it may use:
 
 ```bash
+# API-key auth: list the models the key may use
 curl -s https://api.openai.com/v1/models \
   -H "Authorization: Bearer $OPENAI_API_KEY" | grep -o '"id":"[^"]*"'
+
+# ChatGPT-account auth: codex lists the models the account serves
+codex models
 ```
 
 The Jira gateway fix, before and after:
