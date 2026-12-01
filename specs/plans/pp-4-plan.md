@@ -8,13 +8,14 @@ PP-4 covers booking and cancelling a synthetic patient visit. AC1–AC6 refer to
 
 Start each scenario from the versioned seed pack in a fresh browser context. Use `tests/seed.spec.ts` for the seeded exploration flow and the `newSilverPatient` fixture pattern in `fixtures/booking-patient.ts` for independent patients. Provision a uniquely named synthetic Silver patient, submit the sign-in form, poll the synthetic mailbox for that address and a message newer than the sign-in attempt, and submit its OTP. Use separate contexts for the two patients in the double-booking case. Keep credentials, tokens and OTP values out of artifacts.
 
-Use scenario-owned provider slots. Select future dates and identify times in the clinic's time zone. Record each created appointment ID and use the fixture reset to remove scenario-owned data, including past appointments. Each scenario passes when all listed expectations hold and fails when any expectation is violated.
+Use scenario-owned provider slots. Select future dates and identify times in the clinic's time zone. Record each created appointment ID and use the fixture reset to remove scenario-owned data, including arranged past appointments. Each scenario passes when all listed expectations hold and fails when any expectation is violated.
 
 ## Plan notes
 
 - **Observed** at BASE_URL with the Silver seed. Find care → Daniel Okafor → Book opened a calendar with enabled and disabled times, In person and Video visit radios, a Reason for visit field, and Confirm booking. The drawer identified the clinic time zone as America/Los_Angeles. The standard in-person flow displayed $15.00 in the drawer, Visit booked, and Visit receipt. Done opened Appointments → Upcoming, where the blank reason appeared as General visit. Cancel visit opened a native confirmation prompt, which was accepted for the exploratory booking.
-- **Suspected product defect (AC4, BR-BOOK-05).** For the exploratory booking at 8:00 AM clinic time, Visit booked displayed the copay but omitted the visit time. The appointment row and receipt displayed the time. The confirmation-time assertion is deferred pending resolution.
+- **Suspected product defect (AC4, BR-BOOK-05).** For the exploratory booking at 8:00 AM clinic time, the Visit booked dialog showed the copay and omitted the visit time. A separate status message, the appointment row, and the receipt displayed the selected time. The confirmation-time assertion is deferred pending resolution.
 - BR-BOOK-03 specifies both allowance and refusal at the exact start instant. The scenarios use times strictly before and strictly after the start. The proposed PP-102 cancellation window is outside PP-4 scope.
+
 
 ## Test Scenarios
 
@@ -27,7 +28,7 @@ Use scenario-owned provider slots. Select future dates and identify times in the
 **File:** `tests/booking/book-an-open-future-standard-visit.spec.ts`
 
 **Steps:**
-  1. Sign in as a fresh Silver patient. Open Find care, click Book on Daniel Okafor’s card, select In person for the standard visit, and select an enabled time on a future weekday.
+  1. Sign in as a fresh Silver patient. Open Find care, click Book on Daniel Okafor’s card, select In person for the standard visit, and select an enabled time on a future clinic date.
   2. Leave Reason for visit blank and inspect the copay before pressing Confirm booking.
     - expect: The pre-confirmation copay is $15.00 (BR-BOOK-04).
   3. Press Confirm booking.
@@ -43,7 +44,7 @@ Use scenario-owned provider slots. Select future dates and identify times in the
 **File:** `tests/booking/a-closed-future-slot-cannot-be-booked.spec.ts`
 
 **Steps:**
-  1. Sign in as a fresh patient. Open Book for Daniel Okafor and choose the second future clinic weekday. Identify a disabled time in Available times on that date, using the seeded closed time.
+  1. Sign in as a fresh patient. Open Book for Daniel Okafor and choose the second future clinic weekday. Identify a disabled time in Available times on that date, using the seeded 10:30 AM closed time when present.
     - expect: The closed time is displayed as disabled (observed).
   2. Attempt to choose the closed time using the normal UI, with no other time selected.
     - expect: The closed time cannot be selected or confirmed (BR-BOOK-01).
@@ -96,5 +97,5 @@ Use scenario-owned provider slots. Select future dates and identify times in the
 
 ## Not implementable (no approved business rule)
 
-- **AC2 (visit modality selection and non-empty reason handling)** — No approved rule defines which modalities must be selectable or how entered reasons must be retained. BR-BOOK-06 covers the blank-reason default.
-- **AC3 (other plans or visit categories)** — BR-BOOK-04 defines the copay for Silver standard visits only.
+- **AC2 (modality selection and non-empty reason handling)** — The approved rules leave required modalities and persistence of entered reasons unspecified. BR-BOOK-06 covers the blank-reason default.
+- **AC3 (plans and visit categories beyond Silver standard visits)** — BR-BOOK-04 defines the copay only for Silver standard visits.
