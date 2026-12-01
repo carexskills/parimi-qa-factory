@@ -1,12 +1,11 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-03.
 import { randomUUID } from 'node:crypto';
+import { formatDate } from '../../helpers/dates.js';
 import { appointmentSession, test, expect } from '../../fixtures/booking-patient.js';
-import { PatientBooking, provider } from '../../pages/PatientBooking.js';
-
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+import { PatientBooking, clinicDay, provider } from '../../pages/PatientBooking.js';
 
 test.describe('Patient booking and cancellation', () => {
-  test('Refuse cancellation after the start', async ({ page, newSilverPatient }) => {
+  test('Refuse cancellation after the visit starts', async ({ page, newSilverPatient }) => {
     // 1. Sign in and arrange a booked visit one hour before the current clinic time.
     await newSilverPatient(page);
     const { headers, providerId } = await appointmentSession(page, provider);
@@ -17,7 +16,7 @@ test.describe('Patient booking and cancellation', () => {
     // Past visits can remain booked between runs. Use a different start on conflict.
     const arrangeVisit = async (minutesEarlier: number) => {
       const past = new Date(anHourAgo - minutesEarlier * 60_000);
-      const start = past.toLocaleDateString('en-CA', clinic) + 'T' + past.toLocaleTimeString('en-GB', clinic);
+      const start = `${formatDate(clinicDay(past))}T${past.toLocaleTimeString('en-GB', clinic)}`;
       return page.request.post('/api/appointments', {
         headers,
         data: { providerId, start, type: 'In person', reason },

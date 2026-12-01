@@ -3,11 +3,9 @@ import { test, expect } from '../../fixtures/booking-patient.js';
 import { PatientBooking } from '../../pages/PatientBooking.js';
 import { futureSlotDate } from './future-slot-date.js';
 
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
-
-test.describe('PP-4 test plan — Patient books a visit and sees the copay', () => {
+test.describe('Patient booking and cancellation', () => {
   test('Refuse a second booking for the same slot', async ({ page, browser, baseURL, newSilverPatient }, testInfo) => {
-    const secondContext = await browser.newContext({ baseURL, timezoneId: 'America/New_York' });
+    const secondContext = await browser.newContext({ baseURL });
     const secondPage = await secondContext.newPage();
     const first = new PatientBooking(page);
     const second = new PatientBooking(secondPage);
@@ -34,9 +32,14 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
         // 3. Confirm the previously selected time as patient B and verify only A has the booking.
         await second.confirmBooking();
         const refusal = second.drawer.getByRole('alert');
-        await expect(refusal).toBeVisible();
-        await expect(refusal).toContainText('Someone just booked that slot.');
-        await second.close();
+        const refusalMessage = refusal.filter({ hasText: /\S/ });
+        await expect(refusalMessage.or(second.confirmation)).toBeVisible();
+        await expect.soft(refusal).toBeVisible();
+        await expect.soft(refusal).toContainText('Someone just booked that slot.');
+        // A defective booking may navigate straight to Upcoming when dismissed.
+        const dismiss = second.drawer.getByRole('button', { name: 'Close' })
+          .or(second.confirmation.getByRole('button', { name: 'Done' }));
+        await dismiss.click();
         await second.appointments();
         await second.expectEmptyUpcoming();
         await page.reload();

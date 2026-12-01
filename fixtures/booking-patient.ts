@@ -10,11 +10,25 @@ export async function appointmentSession(page: Page, provider: string) {
     Authorization: 'Bearer ' + localStorage.getItem('parimipractice.token'),
   }));
   const providers = await page.request.get('/api/providers', { headers });
-  expect(providers.ok()).toBe(true);
+  if (!providers.ok()) throw new Error(`Provider lookup returned HTTP ${providers.status()}`);
   const { items } = await providers.json() as { items: { id: string; name: string }[] };
   const providerId = items.find(({ name }) => name === provider)?.id;
-  expect(providerId, 'fixture provider exists').toBeDefined();
-  return { headers, providerId: providerId! };
+  if (!providerId) throw new Error(`Fixture provider not found: ${provider}`);
+  return { headers, providerId };
+}
+
+export type AppointmentSession = Awaited<ReturnType<typeof appointmentSession>>;
+
+export async function providerSlots(page: Page, { headers, providerId }: AppointmentSession, date: Date) {
+  const response = await page.request.get(`/api/providers/${providerId}/slots`, {
+    headers,
+    params: { date: formatDate(date) },
+  });
+  if (!response.ok()) throw new Error(`Slot lookup returned HTTP ${response.status()}`);
+  const { slots } = await response.json() as {
+    slots: { available: boolean; start: string; label: string }[];
+  };
+  return slots;
 }
 
 export const test = base.extend<{ newSilverPatient: (page: Page) => Promise<void> }>({
@@ -33,7 +47,9 @@ export const test = base.extend<{ newSilverPatient: (page: Page) => Promise<void
           acceptTerms: true,
         },
       });
-      expect(signup.status(), 'synthetic patient registration').toBe(201);
+      if (signup.status() !== 201) {
+        throw new Error(`Synthetic patient registration returned HTTP ${signup.status()}`);
+      }
 
       await page.goto('/');
       const signIn = new SignInPage(page);

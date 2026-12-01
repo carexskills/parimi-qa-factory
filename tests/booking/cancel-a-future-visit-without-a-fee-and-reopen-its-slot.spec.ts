@@ -1,10 +1,7 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-03.
-import { appointmentSession, test, expect } from '../../fixtures/booking-patient.js';
-import { formatDate } from '../../helpers/dates.js';
+import { appointmentSession, providerSlots, test, expect } from '../../fixtures/booking-patient.js';
 import { PatientBooking, provider } from '../../pages/PatientBooking.js';
 import { futureSlotDate } from './future-slot-date.js';
-
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test.describe('Patient booking and cancellation', () => {
   test('Cancel a future visit without a fee and reopen its slot', async ({ page, newSilverPatient }, testInfo) => {
@@ -15,25 +12,14 @@ test.describe('Patient booking and cancellation', () => {
 
     // 1. Sign in, create a future visit, and record its existing billing statements.
     await newSilverPatient(page);
-    const { headers, providerId } = await appointmentSession(page, provider);
-    const availability = await page.request.get(`/api/providers/${providerId}/slots`, {
-      headers,
-      params: { date: formatDate(date) },
-    });
-    if (!availability.ok()) throw new Error(`Slot lookup returned HTTP ${availability.status()}`);
-    const { slots } = await availability.json() as {
-      slots: { available: boolean; start: string; label: string }[];
-    };
-    const slot = slots.find(({ available }) => available);
+    const session = await appointmentSession(page, provider);
+    const { headers } = session;
+    const slot = (await providerSlots(page, session, date)).find(({ available }) => available);
     if (!slot) throw new Error('No open slot for the future visit fixture');
     const { start, label: time } = slot;
-    const arrange = await page.request.post('/api/appointments', {
-      headers,
-      data: { providerId, start, type: 'In person', reason: 'General visit' },
-    });
+    const arrange = await booking.submitSlot(session, start);
     if (arrange.status() !== 201) throw new Error(`Future visit arrangement returned HTTP ${arrange.status()}`);
     const { id } = await arrange.json() as { id: string };
-    let cancelled = false;
     try {
       const row = booking.row(date, time);
       await page.getByRole('link', { name: 'Billing' }).click();
@@ -48,7 +34,6 @@ test.describe('Patient booking and cancellation', () => {
       expect(list.ok()).toBe(true);
       const { items } = await list.json() as { items: { id: string; status: string }[] };
       expect(items.find((appointment) => appointment.id === id)?.status).toBe('cancelled');
-      cancelled = true;
       await page.getByRole('link', { name: 'Billing' }).click();
       await expect(balance).toBeVisible();
       await expect(balance).toHaveText(previousBalance);
@@ -61,12 +46,7 @@ test.describe('Patient booking and cancellation', () => {
       await expect(reopened).toBeVisible();
       await expect(reopened).toBeEnabled();
     } finally {
-      if (!cancelled) {
-        await page.request.patch(`/api/appointments/${id}`, {
-          headers,
-          data: { status: 'cancelled' },
-        });
-      }
+      await booking.cleanUp();
     }
   });
 });

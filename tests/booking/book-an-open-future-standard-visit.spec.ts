@@ -1,12 +1,10 @@
-// Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-01, BR-BOOK-04, BR-BOOK-06.
+// Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-01, BR-BOOK-04, BR-BOOK-05, BR-BOOK-06.
 import { test, expect } from '../../fixtures/booking-patient.js';
-import { PatientBooking } from '../../pages/PatientBooking.js';
+import { PatientBooking, provider } from '../../pages/PatientBooking.js';
 import { futureSlotDate } from './future-slot-date.js';
 
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
-
-test.describe('PP-4 test plan — Patient books a visit and sees the copay', () => {
-  test('Book an open future standard visit and check the Silver copay and default reason', async ({ page, newSilverPatient }, testInfo) => {
+test.describe('Patient booking and cancellation', () => {
+  test('Book an open future standard visit and verify Silver copay, clinic time and default reason', async ({ page, newSilverPatient }, testInfo) => {
     const booking = new PatientBooking(page);
     const date = futureSlotDate(2, testInfo.repeatEachIndex);
 
@@ -22,10 +20,16 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
     await expect(booking.drawer.getByTestId('booking-copay')).toContainText('$15.00');
 
     try {
-      // 3. Confirm the booking and verify the copay on Visit booked.
+      // 3. Confirm the booking and verify the clinic-local Booked status and confirmation copay.
+      const response = page.waitForResponse((result) =>
+        new URL(result.url()).pathname === '/api/appointments' && result.request().method() === 'POST');
       await booking.confirmBooking();
       await expect(booking.confirmation).toBeVisible();
+      expect((await response).status()).toBe(201);
       await expect(booking.confirmation.getByTestId('confirmation-copay')).toHaveText('$15.00');
+      const clinicSlot = booking.slotLabel(date, time);
+      const booked = page.getByText(`Booked: ${provider}, ${clinicSlot}`, { exact: true });
+      await expect(booked).toBeVisible();
 
       // 4. Open Upcoming and verify the booked slot and its default reason.
       await booking.finishBooking();

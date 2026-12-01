@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { AppointmentSession } from '../fixtures/booking-patient.js';
 import { BookingPage } from './BookingPage.js';
 
 export function clinicDay(now = new Date()): Date {
@@ -31,7 +32,8 @@ export class PatientBooking extends BookingPage {
   }
 
   async open(): Promise<void> {
-    await this.patientPage.getByRole('link', { name: 'Find care' }).click();
+    await this.patientPage.getByRole('link', { name: 'Home', exact: true }).click();
+    await this.patientPage.getByRole('link', { name: 'Book a visit', exact: true }).click();
     await this.openFor(provider);
     await expect(this.times).toBeVisible();
   }
@@ -64,9 +66,20 @@ export class PatientBooking extends BookingPage {
     return time.innerText();
   }
 
-  row(date: Date, time: string): Locator {
+  slotLabel(date: Date, time: string): string {
     const day = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-    return this.patientPage.getByRole('row').filter({ hasText: provider }).filter({ hasText: `${day}, ${time}` });
+    return `${day}, ${time}`;
+  }
+
+  row(date: Date, time: string): Locator {
+    return this.patientPage.getByRole('row').filter({ hasText: provider }).filter({ hasText: this.slotLabel(date, time) });
+  }
+
+  async submitSlot({ headers, providerId }: AppointmentSession, start: string) {
+    return this.patientPage.request.post('/api/appointments', {
+      headers,
+      data: { providerId, start, type: 'In person', reason: 'General visit' },
+    });
   }
 
   async finishBooking(): Promise<void> {
