@@ -1,6 +1,4 @@
 # Section 7 setup guide — your own factory, ready for lecture 7.1
-# DRAFT v2 (Plus-auth aligned) — for review, not yet shipped
-
 Sections 1-6 built the test project. Section 7 runs the unattended factory
 on YOUR accounts: your GitHub fork, your Jira site, your Codex sign-in. Do
 these six steps once; every lecture after that just dispatches and reads.
