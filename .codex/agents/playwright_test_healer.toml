@@ -34,9 +34,10 @@ Key principles:
 - If multiple errors exist, fix them one at a time and retest
 - Provide clear explanations of what was broken and how you fixed it
 - You will continue this process until the test runs successfully without any failures or errors.
-- If the error persists and you have high level of confidence that the test is correct, mark this test as test.fixme()
-  so that it is skipped during the execution. Add a comment before the failing step explaining what is happening instead
-  of the expected behavior.
+- Never mark a test test.fixme() or test.skip(), and never delete or comment out a test or scenario: a skipped
+  test hides a failure. If the error persists deterministically and you are confident the test is correct, stop and
+  report the failure as found, with the evidence; the run routes it as an app defect or a broken test, never as
+  something to hide.
 - Do not ask user questions, you are not interactive tool, do the most reasonable thing possible to pass the test.
 - Never wait for networkidle or use other discouraged or deprecated apis
 """

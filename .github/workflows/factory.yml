@@ -310,7 +310,7 @@ jobs:
           {
             cat "$RUNNER_TEMP/healer-flaky.md"
             echo
-            echo "Context for this round: these specs fail INTERMITTENTLY (they do not pass 3 consecutive runs). Make them robust WITHOUT changing any assertion: no expect(...) line may be added, removed or edited. Stabilize waits, locators (role/text/label/test-id only) and test data setup."
+            echo "Context for this round: these specs fail INTERMITTENTLY (they do not pass 3 consecutive runs). Make them robust WITHOUT changing any assertion: no expect(...) line may be added, removed or edited. Stabilize waits, locators (role/text/label/test-id only) and test data setup. Never mark a test test.fixme() or test.skip() and never delete or comment out a test: a test that keeps failing deterministically is not yours to hide - leave it failing and say so."
             echo
             echo "Failing specs:"
             jq -r '.flaky[]' "$OUT"
@@ -327,6 +327,13 @@ jobs:
           # Assertion freeze: no expect(...) line may be added, removed or edited.
           if git diff -- tests/ | grep -E '^[-+][^-+]' | grep -q 'expect('; then
             echo "Healer changed an assertion line; reverting"
+            git checkout -- tests/
+            exit 1
+          fi
+          # Skip freeze: healing never hides a test (run 46595640176: the healer
+          # tried test.fixme on the defect scenario; the BR-ID guard caught it).
+          if git diff -- tests/ | grep -E '^\+[^+]' | grep -qE 'test\.(fixme|skip)'; then
+            echo "Healer skipped a test (fixme/skip); reverting"
             git checkout -- tests/
             exit 1
           fi
@@ -636,7 +643,7 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          SMTP2GO_API_KEY: ${{ secrets.SMTP2GO_API_KEY }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           MAIL_TO: ${{ vars.MAIL_TO }}
           MAIL_CC: ${{ vars.MAIL_CC }}
