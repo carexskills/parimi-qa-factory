@@ -301,8 +301,10 @@ jobs:
         run: |
           set -uo pipefail
           OUT="$RUNNER_TEMP/flaky.json"
-          SPECS=$(jq -r '.failures[]' "$OUT")
-          [ -n "$SPECS" ] || { echo "No failing specs recorded; nothing to heal."; exit 1; }
+          SPECS=$(jq -r '.flaky[]' "$OUT")
+          # Only INTERMITTENT (1-2/3) specs are healed. Deterministic failures are
+          # app defects or broken tests; healing them can hide a real defect.
+          [ -n "$SPECS" ] || { echo "No intermittent specs to heal."; exit 0; }
           echo "One healer round on: $SPECS"
           sed -e "s/__TICKET__/${{ needs.intake.outputs.ticket }}/g" .codex/prompts/healer.md > "$RUNNER_TEMP/healer-flaky.md"
           {
@@ -311,7 +313,7 @@ jobs:
             echo "Context for this round: these specs fail INTERMITTENTLY (they do not pass 3 consecutive runs). Make them robust WITHOUT changing any assertion: no expect(...) line may be added, removed or edited. Stabilize waits, locators (role/text/label/test-id only) and test data setup."
             echo
             echo "Failing specs:"
-            jq -r '.failures[]' "$OUT"
+            jq -r '.flaky[]' "$OUT"
           } > "$RUNNER_TEMP/healer-flaky-full.md"
           codex exec --trust --ephemeral --skip-git-repo-check -s workspace-write \
             -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
@@ -562,6 +564,11 @@ jobs:
               echo "::warning::PR creation failed. Enable 'Allow GitHub Actions to create and approve pull requests' in Actions settings or set a repo-scoped PAT as the CODEX_AUTH_PAT secret. gh said: $OUT"
             fi
           fi
+          PR_URL=$(printf '%s\n' "$OUT" | grep -oE 'https://github.com/[^ ]+/pull/[0-9]+' | head -1 || true)
+          if [ -z "$PR_URL" ]; then
+            PR_URL=$(GH_TOKEN="$GH_PR_TOKEN" gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url' 2>/dev/null || true)
+          fi
+          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
           node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
           node scripts/jira-writeback.cjs label "$TICKET" --add agent-done --remove agent-running,agent-failed
       - name: Report app defect
@@ -577,9 +584,12 @@ jobs:
             echo "Run: $RUN_URL"
             echo "Expected vs actual: see the Playwright report artifact of the run."
           } > "$BODY"
-          node scripts/jira-writeback.cjs defect "$TICKET" \
+          OUT=$(node scripts/jira-writeback.cjs defect "$TICKET" \
             --title "Factory found app defect on $TICKET (${{ needs.agent.outputs.defect_brids }})" \
-            --body-file "$BODY"
+            --body-file "$BODY")
+          printf '%s\n' "$OUT"
+          BUG_KEY=$(printf '%s' "$OUT" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d).defect||"")}catch{console.log("")}})')
+          echo "BUG_KEY=$BUG_KEY" >> "$GITHUB_ENV"
           node scripts/jira-writeback.cjs label "$TICKET" --add agent-failed --remove agent-running
       - name: Report test failure
         if: needs.agent.outputs.status != 'app-defect' && needs.prod-sim.result != 'success'
@@ -595,3 +605,41 @@ jobs:
           } > "$BODY"
           node scripts/jira-writeback.cjs comment "$TICKET" --body-file "$BODY"
           node scripts/jira-writeback.cjs label "$TICKET" --add agent-failed --remove agent-running
+      - name: Compose the run summary
+        if: always()
+        run: |
+          set -euo pipefail
+          STATUS="${{ needs.agent.outputs.status }}"
+          HEALED="${{ needs.agent.outputs.healed_files }}"
+          if [ "$STATUS" = "app-defect" ]; then
+            DECISION="HOLD: app defect ${{ needs.agent.outputs.defect_brids }} (Bug ${BUG_KEY:-filed}); fix the app and re-run"
+          elif [ "${{ needs.prod-sim.result }}" = "success" ]; then
+            if [ -n "$HEALED" ]; then
+              DECISION="RELEASE (healed green - human review the healed specs first)"
+            else
+              DECISION="RELEASE"
+            fi
+          else
+            DECISION="HOLD: run failed"
+          fi
+          echo "DECISION=$DECISION" >> "$GITHUB_ENV"
+          {
+            echo "Stage results: intake=${{ needs.intake.result }}, preview=${{ needs.preview.result }}, agent=${{ needs.agent.result }} (status: ${STATUS:-none}), uat=${{ needs.uat.result }}, prod-sim=${{ needs.prod-sim.result }}."
+            if [ -n "$HEALED" ]; then
+              echo "Healed tests (human review needed): $HEALED"
+            fi
+            if [ "$STATUS" = "app-defect" ]; then
+              echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
+            fi
+          } > "$RUNNER_TEMP/summary.md"
+      - name: Email the run report
+        if: always()
+        continue-on-error: true
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_TO: ${{ vars.MAIL_TO }}
+          MAIL_CC: ${{ vars.MAIL_CC }}
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          SUMMARY_FILE: ${{ runner.temp }}/summary.md
+        run: node scripts/email-report.cjs

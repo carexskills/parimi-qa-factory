@@ -74,9 +74,13 @@ const specs = [];
 for (const file of changed) {
   process.stdout.write(`- ${file}: `);
   const resultsJson = path.join(tmp, `${path.basename(file, '.spec.ts')}.json`);
+  // No --reporter on the command line: it would REPLACE the config's reporter
+  // list and drop the JSON report playwright.config.ts wires to
+  // PLAYWRIGHT_JSON_REPORT (run 46591737141 classified every failing spec 0/3
+  // deterministic because countRepeats never got a report).
   const result = spawnSync(
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['playwright', 'test', file, '--repeat-each=3', '--retries=0', '--reporter=list'],
+    ['playwright', 'test', file, '--repeat-each=3', '--retries=0'],
     { cwd: root, encoding: 'utf8', env: { ...process.env, PLAYWRIGHT_JSON_REPORT: resultsJson } },
   );
   let passedCount = result.status === 0 ? 3 : 0;
