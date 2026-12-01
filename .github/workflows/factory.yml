@@ -119,6 +119,7 @@ jobs:
     environment: ${{ needs.intake.outputs.target_env }}
     permissions:
       contents: write
+      packages: read
     outputs:
       status: ${{ steps.loop.outputs.status || steps.flaky.outputs.status }}
       app_defect: ${{ steps.loop.outputs.app_defect || steps.flaky.outputs.app_defect }}
@@ -548,6 +549,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: read
       pull-requests: write
     env:
       JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
