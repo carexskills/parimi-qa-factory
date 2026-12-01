@@ -44,27 +44,22 @@ const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
 const healedList = (HEALED_FILES || '').split(/[,\s]+/).filter(Boolean);
 const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
 
-const specs = (() => {
-  const data = readJson(FLAKY_FILE, null);
-  if (!data) return [];
-  return (data.specs || []).map((s) => {
-    const healed = healedList.some((h) => s.file.endsWith(h));
-    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
-    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
-    return {
-      title, brIds, healed,
-      passedCount: s.passedCount, total: s.total,
-      pct: s.total ? Math.round((s.passedCount / s.total) * 100) : 0,
-      failed: s.total - s.passedCount,
-    };
-  });
-})();
+// Canonical totals: the same numbers the email and Slack report show
+// (scripts/report-totals.cjs). First-window wobbles a RELEASE re-proved
+// green are reported as healed flaky retries, never as failures.
+const { computeTotals } = require('./report-totals.cjs');
+const totals = computeTotals(readJson(FLAKY_FILE, null), { isRelease });
+const specs = totals.specs.map((s) => ({
+  ...s,
+  healed: s.healed || healedList.some((h) => s.file.endsWith(h)),
+}));
 
-const executed = specs.reduce((n, s) => n + s.total, 0);
-const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
-const failedRuns = executed - passedRuns;
-const blocked = 0; // the factory blocks nothing: every scenario runs
-const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
+const executed = totals.executed;
+const passedRuns = totals.passedFinal;
+const passedClean = totals.passedClean;
+const failedRuns = totals.failedFinal;
+const flakyRetries = totals.flakyRetries;
+const passRate = totals.passRate;
 const healedCount = specs.filter((s) => s.healed).length;
 const appDefect = !isRelease && (defectBrIds.length > 0 || Boolean(BUG_KEY));
 
@@ -111,11 +106,13 @@ if (appDefect) {
     body: `${passedRuns}/${executed} scenario runs pass. Every other approved rule holds across 3 consecutive runs each, so the build is one app fix away from a release candidate.`,
   });
 }
-if (healedCount) {
+if (flakyRetries || healedCount) {
   insights.push({
     tone: 'amber',
-    title: 'Healing happened',
-    body: `${healedCount} spec(s) were healed within assertion freeze (${healedList.map(esc).join(', ')}). Coverage stayed honest, but a human should review the healed files before merge.`,
+    title: 'Flaky retries, healed',
+    body: totals.flakyNote
+      ? `${esc(totals.flakyNote)}. A human should still review the healed files before merge.`
+      : `${healedCount} spec(s) were healed within assertion freeze (${healedList.map(esc).join(', ')}). Coverage stayed honest, but a human should review the healed files before merge.`,
   });
 }
 if (isRelease) {
@@ -140,9 +137,9 @@ const donutOffset = (CIRC * (1 - passRate / 100)).toFixed(1);
 
 // outcome pie (passed / failed / blocked), svg arcs on a 120 viewbox
 const pieParts = [
-  { n: passedRuns, color: '#22c55e', label: 'passed' },
+  { n: passedClean, color: '#22c55e', label: 'passed' },
+  { n: flakyRetries, color: '#f59e0b', label: 'flaky, healed' },
   { n: failedRuns, color: '#ef4444', label: 'failed' },
-  { n: blocked, color: '#8ea0c0', label: 'blocked' },
 ].filter((p) => p.n > 0);
 function pieArcs(parts, total) {
   if (!total) return `<circle cx="60" cy="60" r="46" fill="none" stroke="#1b2743" stroke-width="26"/>`;
@@ -171,13 +168,18 @@ const insightBox = ({ tone, title, body }) => `
       </div>`;
 
 const specBar = (s) => {
-  const passW = s.pct;
-  const failW = s.failed > 0 ? 100 - s.pct : 0;
+  // Bars show the FINAL state; a healed first-window wobble is an explicit
+  // amber note on the scenario, not a red slice.
+  const passW = s.total ? Math.round((s.passedFinal / s.total) * 100) : 0;
+  const failW = s.failedFinal > 0 ? 100 - passW : 0;
+  const note = s.flakyRetries
+    ? ` <span style="color:${C.amber};">(${s.flakyRetries} flaky retr${s.flakyRetries === 1 ? 'y' : 'ies'}, healed)</span>`
+    : s.healed ? ` <span style="color:${C.amber};">(healed)</span>` : '';
   return `
       <div style="margin-top:9px;">
         <div style="display:flex;justify-content:space-between;gap:8px;">
-          <div style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(s.title)}${s.healed ? ` <span style="color:${C.amber};">(healed)</span>` : ''}</div>
-          <div style="font:800 12px -apple-system,Helvetica,Arial,sans-serif;color:${s.failed ? C.red : C.green};white-space:nowrap;">${s.passedCount}/${s.total}</div>
+          <div style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(s.title)}${note}</div>
+          <div style="font:800 12px -apple-system,Helvetica,Arial,sans-serif;color:${s.failedFinal ? C.red : C.green};white-space:nowrap;">${s.passedFinal}/${s.total}</div>
         </div>
         <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:3px;background:#1b2743;">
           ${passW ? `<div class="bar-fill" style="width:${passW}%;background:${C.green};"></div>` : ''}
@@ -267,7 +269,7 @@ const html = `<!DOCTYPE html>
 
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.4px;">QA FACTORY &middot; ${esc(TICKET)}</div>
-    <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};">run ${esc(runId)} &middot; ${esc(new Date().toISOString().slice(0, 10))}</div>
+    <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};">run ${esc(runId)} &middot; ${esc(new Date().toISOString().slice(0, 10))}${duration !== '—' ? ` &middot; ${esc(duration)}` : ''}</div>
   </div>
 
   <div class="hero" style="background:linear-gradient(135deg, ${verdictColor}22, ${verdictColor}0d);border:1px solid ${verdictColor};border-radius:12px;padding:12px 14px;margin-top:10px;">
@@ -278,7 +280,7 @@ const html = `<!DOCTYPE html>
       </div>
       <svg width="96" height="96" viewBox="0 0 120 120" style="flex:none;">
         <circle cx="60" cy="60" r="${R}" fill="none" stroke="#1b2743" stroke-width="11"/>
-        <circle class="donut-arc" style="--full:${CIRC};" cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.green}" stroke-width="11"
+        <circle class="donut-arc" style="--full:${CIRC};" cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.amber}" stroke-width="11"
           stroke-dasharray="${CIRC}" stroke-dashoffset="${donutOffset}" stroke-linecap="round" transform="rotate(-90 60 60)"/>
         <text class="kpi-num" data-n="${passRate}" data-suf="%" x="60" y="58" text-anchor="middle" fill="${C.ink}" font-size="24" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${passRate}%</text>
         <text x="60" y="76" text-anchor="middle" fill="${C.mute}" font-size="10" font-weight="600" font-family="-apple-system,Helvetica,Arial,sans-serif">pass rate</text>
@@ -291,8 +293,8 @@ const html = `<!DOCTYPE html>
     ${kpi('TEST RUNS', executed, null, executed)}
     ${kpi('PASSED', passedRuns, C.green, passedRuns)}
     ${kpi('FAILED', failedRuns, failedRuns ? C.red : C.ink, failedRuns)}
+    ${kpi('FLAKY', flakyRetries, flakyRetries ? C.amber : C.ink, flakyRetries)}
     ${kpi('DEFECTS', BUG_KEY ? 1 : 0, BUG_KEY ? C.red : C.green, BUG_KEY ? 1 : 0)}
-    ${kpi('DURATION', duration, null, meta.duration_min || '', meta.duration_min ? 'm' : '')}
   </div>
 
   <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px;margin-top:7px;display:flex;align-items:center;gap:14px;">
@@ -303,6 +305,7 @@ const html = `<!DOCTYPE html>
     <div>
       <div style="font:800 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.2px;">OUTCOME SPLIT</div>
       ${pieParts.map((p) => `<div style="font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:3px;"><span style="color:${p.color};">&#9679;</span> ${p.label} ${p.n} (${Math.round((p.n / (executed || 1)) * 100)}%)</div>`).join('')}
+      ${flakyRetries ? `<div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};margin-top:4px;">final state ${passedRuns}/${executed} green</div>` : ''}
     </div>
   </div>
 
