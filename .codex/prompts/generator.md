@@ -13,6 +13,12 @@ Rules (the static gates fail the run otherwise):
 - Each spec starts with a header comment naming the spec path and every BR-... id it covers.
 - Never use page.waitForTimeout or any sleep; never use CSS or XPath locators
   (role, text, label and test-id locators only).
+- Every spec must pass 3 consecutive runs. Assert only stable end states with
+  auto-retrying expect() on role/text/label/test-id locators. After an action
+  that updates the UI asynchronously (booking, saving, cancelling), first wait
+  for the final visible state - the confirmation dialog or status message -
+  with expect(...).toBeVisible(), then assert its content. Never assert on
+  transient or intermediate text.
 - Never hard-code dates: build them with helpers/dates.ts from the runner clock.
 - Sign in per test through the UI or the existing storageState fixture; mailbox
   OTP codes come from the dev mailbox fixture; TOTP codes from helpers/totp.ts.
