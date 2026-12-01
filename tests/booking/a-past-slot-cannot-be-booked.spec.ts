@@ -1,7 +1,7 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-01.
 import { errors } from '@playwright/test';
 import { appointmentSession, test, expect } from '../../fixtures/booking-patient.js';
-import { addDays, formatDate, isWeekend } from '../../helpers/dates.js';
+import { addDays, formatDate, formatTime, isWeekend } from '../../helpers/dates.js';
 import { PatientBooking, clinicDay, provider } from '../../pages/PatientBooking.js';
 
 test.describe('Patient booking and cancellation', () => {
@@ -19,9 +19,9 @@ test.describe('Patient booking and cancellation', () => {
       // 2. Attempt to choose the past date, then submit a past clinic time through the patient API.
       const day = await booking.calendarDay(past, 'Previous');
       const attempt = await day.click({ timeout: 1_000 }).catch((error: unknown) => error);
-      const pastStart = new Date(Date.now() - 60 * 60_000);
-      const clinicTime = pastStart.toLocaleTimeString('en-GB', { timeZone: 'America/Los_Angeles' });
-      const refusal = await booking.submitSlot(session, `${formatDate(clinicDay(pastStart))}T${clinicTime}`);
+      const pastStart = new Date(past);
+      pastStart.setHours(8, 0, 0, 0);
+      const refusal = await booking.submitSlot(session, `${formatDate(pastStart)}T${formatTime(pastStart)}:00`);
       expect.soft(attempt).toBeInstanceOf(errors.TimeoutError);
       await expect.soft(day).toBeDisabled();
       await expect.soft(booking.confirm).toBeDisabled();

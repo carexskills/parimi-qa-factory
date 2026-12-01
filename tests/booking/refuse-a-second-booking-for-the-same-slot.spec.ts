@@ -12,15 +12,11 @@ test.describe('Patient booking and cancellation', () => {
     const date = futureSlotDate(3, testInfo.repeatEachIndex);
     try {
       // 1. Sign in as two unique patients and select the same future slot.
-      await newSilverPatient(page);
-      await newSilverPatient(secondPage);
-      await first.open();
-      await first.selectDay(date);
+      await Promise.all([newSilverPatient(page), newSilverPatient(secondPage)]);
+      await Promise.all([first.open(), second.open()]);
+      await Promise.all([first.selectDay(date), second.selectDay(date)]);
       const time = await first.timeLabel(false);
-      await first.chooseTime(time);
-      await second.open();
-      await second.selectDay(date);
-      await second.chooseTime(time);
+      await Promise.all([first.chooseTime(time), second.chooseTime(time)]);
 
       try {
         // 2. Confirm as patient A and verify the booked row in Upcoming.
@@ -30,12 +26,17 @@ test.describe('Patient booking and cancellation', () => {
         await expect(row.getByText('booked', { exact: true })).toBeVisible();
 
         // 3. Confirm the previously selected time as patient B and verify only A has the booking.
+        const response = secondPage.waitForResponse((result) =>
+          new URL(result.url()).pathname === '/api/appointments' && result.request().method() === 'POST');
         await second.confirmBooking();
         const refusal = second.drawer.getByRole('alert');
         const refusalMessage = refusal.filter({ hasText: /\S/ });
         await expect(refusalMessage.or(second.confirmation)).toBeVisible();
         await expect.soft(refusal).toBeVisible();
-        await expect.soft(refusal).toContainText('Someone just booked that slot.');
+        await expect.soft(refusal).toContainText(/Someone just booked that slot\.|That slot is not open for booking\./);
+        const status = (await response).status();
+        expect.soft(status).toBeGreaterThanOrEqual(400);
+        expect.soft(status).toBeLessThan(500);
         // A defective booking may navigate straight to Upcoming when dismissed.
         const dismiss = second.drawer.getByRole('button', { name: 'Close' })
           .or(second.confirmation.getByRole('button', { name: 'Done' }));

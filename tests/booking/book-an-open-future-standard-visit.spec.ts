@@ -28,8 +28,10 @@ test.describe('Patient booking and cancellation', () => {
       expect((await response).status()).toBe(201);
       await expect(booking.confirmation.getByTestId('confirmation-copay')).toHaveText('$15.00');
       const clinicSlot = booking.slotLabel(date, time);
-      const booked = page.getByText(`Booked: ${provider}, ${clinicSlot}`, { exact: true });
+      const booked = page.getByRole('status').filter({ hasText: `Booked: ${provider}, ${clinicSlot}` });
       await expect(booked).toBeVisible();
+      await expect.soft(booking.confirmation.getByText(clinicSlot, { exact: false }),
+        'BR-BOOK-05: Visit booked shows the clinic-local appointment time').toBeVisible();
 
       // 4. Open Upcoming and verify the booked slot and its default reason.
       await booking.finishBooking();
