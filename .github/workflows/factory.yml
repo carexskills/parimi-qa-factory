@@ -136,6 +136,13 @@ jobs:
           git fetch origin "$BRANCH" || true
           if git rev-parse --verify --quiet "origin/$BRANCH" > /dev/null; then
             git checkout -B "$BRANCH" "origin/$BRANCH"
+            # The workflow file comes from main but the checkout is the old
+            # branch: machinery added to main after the branch was created
+            # (scripts/run-manifest.cjs, the sign-in lock) is missing and the
+            # run fails or flakes on stale code (run 46545162531). Merge main
+            # so a rerun always executes current machinery; conflicts fail
+            # loudly instead of running mixed state.
+            git merge --no-edit origin/main
           else
             git checkout -B "$BRANCH"
           fi
