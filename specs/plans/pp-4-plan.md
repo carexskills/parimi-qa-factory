@@ -2,19 +2,14 @@
 
 ## Application Overview
 
-PP-4 covers booking and cancelling a synthetic patient visit. AC1–AC6 refer to the six acceptance criteria in ticket order.
-
-## Starting state
-
-Start each scenario from the versioned seed pack in a fresh browser context. Use `tests/seed.spec.ts` for the seeded exploration flow and the `newSilverPatient` fixture pattern in `fixtures/booking-patient.ts` for independent patients. Provision a uniquely named synthetic Silver patient, submit the sign-in form, poll the synthetic mailbox for that address and a message newer than the sign-in attempt, and submit its OTP. Use separate contexts for the two patients in the double-booking case. Keep credentials, tokens and OTP values out of artifacts.
-
-Use scenario-owned provider slots. Select future dates and identify times in the clinic's time zone. Record each created appointment ID and use the fixture reset to remove scenario-owned data, including arranged past appointments. Each scenario passes when all listed expectations hold and fails when any expectation is violated.
+PP-4 acceptance criteria are numbered AC-1 through AC-6 in ticket order. Scenarios start fresh with unique synthetic patients from the booking-patient fixture, using its mailbox OTP sign-in flow. Use tests/seed.spec.ts as the signed-in Silver Home reference. Use independent clinic dates or slots and clean up future bookings created by each scenario with the authenticated cancellation endpoint if they remain booked. A scenario passes when all of its expectations hold.
 
 ## Plan notes
 
-- **Observed** at BASE_URL with the Silver seed. Find care → Daniel Okafor → Book opened a calendar with enabled and disabled times, In person and Video visit radios, a Reason for visit field, and Confirm booking. The drawer identified the clinic time zone as America/Los_Angeles. The standard in-person flow displayed $15.00 in the drawer, Visit booked, and Visit receipt. Done opened Appointments → Upcoming, where the blank reason appeared as General visit. Cancel visit opened a native confirmation prompt, which was accepted for the exploratory booking.
-- **Suspected product defect (AC4, BR-BOOK-05).** For the exploratory December 4 booking at 8:00 AM clinic time, the Visit booked dialog showed the $15.00 copay and omitted the visit time. The Upcoming row and the receipt displayed the selected time. The confirmation-time assertion is deferred pending resolution.
-- BR-BOOK-03 specifies both allowance and refusal at the exact start instant. The scenarios use times strictly before and strictly after the start. The proposed PP-102 cancellation window is outside PP-4 scope.
+- Observed on BASE_URL: Find care opens a provider booking calendar with enabled and disabled times, In person and Video visit options, and a reason field. An exploratory Silver video booking displayed the $15.00 copay before confirmation, in Visit booked, and on Visit receipt. Upcoming showed the entered synthetic reason and Video visit. Cancel visit opened a confirmation prompt and accepting it displayed Visit cancelled.
+- Suspected product defect, AC-4 / BR-BOOK-05: Visit booked displayed the copay with no visit time. A separate Booked status message displayed the selected clinic-local time. The plan checks the observed status display and does not require a time inside the dialog.
+- BR-BOOK-03 gives conflicting instructions for cancellation exactly at the start instant. The plan covers unambiguous before-start and after-start cases. Its after-start fixture uses the documented API ability to create a booked visit in the past. That API acceptance is also a suspected BR-BOOK-01 enforcement gap and is not a booking success expectation.
+- PP-102 cancellation rules are outside this ticket.
 
 ## Test Scenarios
 
@@ -22,79 +17,76 @@ Use scenario-owned provider slots. Select future dates and identify times in the
 
 **Seed:** `tests/seed.spec.ts`
 
-#### 1.1. Book an open future standard visit and verify the Silver copay and default reason · @BR-BOOK-01 @BR-BOOK-04 @BR-BOOK-06 · AC1, AC2 (blank reason), AC3, AC4 (copay) · P1
+#### 1.1. 01. Book an open future standard visit and verify Silver copay, clinic time and default reason [BR-BOOK-01, BR-BOOK-04, BR-BOOK-05, BR-BOOK-06]
 
 **File:** `tests/booking/book-an-open-future-standard-visit.spec.ts`
 
 **Steps:**
-  1. Sign in as a fresh Silver patient. Open Find care, click Book on Daniel Okafor’s card, select In person for the standard visit, and select an enabled time on a future clinic date.
-  2. Leave Reason for visit blank and inspect the copay before pressing Confirm booking.
-    - expect: The pre-confirmation copay is $15.00 (BR-BOOK-04).
-  3. Press Confirm booking.
-    - expect: Visit booked opens (observed).
-    - expect: The confirmation copay is $15.00 (BR-BOOK-04).
-  4. Click Done and locate the exact provider, date and time under Appointments → Upcoming (observed navigation).
-    - expect: The selected visit is booked (BR-BOOK-01) and has reason General visit (BR-BOOK-06).
-  5. Open Receipt on that row.
-    - expect: Visit receipt shows a $15.00 copay (BR-BOOK-04).
+  1. Sign in as a fresh Silver patient in a browser context set to America/New_York. From Home, choose Book a visit. On Find care, select Book on Daniel Okafor’s Primary Care card.
+  2. Select In person and an enabled time on a future clinic weekday. Record the selected date and time in America/Los_Angeles. Leave Reason for visit empty.
+    - expect: The copay before confirmation is $15.00 (BR-BOOK-04).
+  3. Select Confirm booking and immediately inspect the booking response and Visit booked dialog.
+    - expect: The booking succeeds (BR-BOOK-01).
+    - expect: The Booked status message displays the selected clinic-local date and time, which differs from the browser-zone equivalent (observed, BR-BOOK-05).
+    - expect: Visit booked displays a $15.00 copay (BR-BOOK-04).
+  4. Select Done. In Appointments > Upcoming, locate the matching provider and slot. Open its Receipt.
+    - expect: The matching appointment is booked (BR-BOOK-01), its reason is General visit (BR-BOOK-06), and Visit receipt shows a $15.00 copay (BR-BOOK-04).
 
-#### 1.2. Refuse a closed future slot · @BR-BOOK-01 · AC1 · P1
+#### 1.2. 02. Refuse a closed future slot [BR-BOOK-01]
 
 **File:** `tests/booking/a-closed-future-slot-cannot-be-booked.spec.ts`
 
 **Steps:**
-  1. Sign in as a fresh patient. Open Book for Daniel Okafor and choose the third future clinic weekday. Record a disabled time from Available times after the date loads. The exploratory date had disabled times at 11:00 AM, 11:30 AM and 2:00 PM. Use the actual disabled time for the selected date.
-    - expect: The closed time is displayed as disabled (observed).
-  2. Attempt to choose the closed time using the normal UI, with no other time selected.
-    - expect: The closed time cannot be selected or confirmed (BR-BOOK-01).
-  3. Close the drawer and check Appointments → Upcoming.
-    - expect: There is no booking for the patient at that provider and time (BR-BOOK-01).
+  1. Sign in as a fresh Silver patient. From Home, choose Book a visit. On Find care, select Book on Daniel Okafor’s Primary Care card. Choose a future clinic weekday with a disabled time in Available times.
+  2. Try to select that disabled time with no other time selected.
+    - expect: The time cannot be selected and Confirm booking stays disabled (observed).
+  3. Close the drawer and open Appointments > Upcoming.
+    - expect: The patient has no booking (BR-BOOK-01).
 
-#### 1.3. Refuse a past slot · @BR-BOOK-01 · AC1 · P1
+#### 1.3. 03. Refuse a past slot [BR-BOOK-01]
 
 **File:** `tests/booking/a-past-slot-cannot-be-booked.spec.ts`
 
 **Steps:**
-  1. Sign in as a fresh patient. Open Book for Daniel Okafor. Identify the most recent weekday strictly before the current clinic date, and use Previous month if needed to reach it.
-  2. Try to select that date and an ordinary clinic time. If selection is permitted, try Confirm booking.
-    - expect: The flow blocks selection or refuses the attempted booking for the past time (BR-BOOK-01).
-  3. Open Appointments and check both Upcoming and Past for the attempted provider and time.
-    - expect: No appointment was created for the attempted time (BR-BOOK-01).
+  1. Sign in as a fresh Silver patient. From Home, choose Book a visit. On Find care, select Book on Daniel Okafor’s Primary Care card. Use Previous month if needed to find the preceding clinic-local weekday.
+  2. Attempt to select the past date.
+    - expect: The date cannot be selected and a booking cannot be submitted for that date (BR-BOOK-01).
+  3. Close the drawer and check Upcoming and Past under Appointments.
+    - expect: No booking was created (BR-BOOK-01).
 
-#### 1.4. Refuse the second patient’s booking for the same slot · @BR-BOOK-01 @BR-BOOK-02 · AC1, AC6 · P1
+#### 1.4. 04. Refuse a second booking for the same slot [BR-BOOK-01, BR-BOOK-02]
 
 **File:** `tests/booking/refuse-a-second-booking-for-the-same-slot.spec.ts`
 
 **Steps:**
-  1. Sign in as two fresh patients in isolated browser contexts. In both contexts open Daniel Okafor’s Book drawer and select the same enabled future clinic-local date and time.
-  2. Press Confirm booking as patient A, click Done, and locate the matching row in Appointments → Upcoming.
-    - expect: A has a booked visit for that slot (BR-BOOK-01).
-  3. With the original selection still open as patient B, press Confirm booking. Check both patients’ Upcoming lists.
-    - expect: The second attempt is refused and only patient A has a booked visit for that provider and slot (BR-BOOK-02).
+  1. Sign in two fresh Silver patients in separate browser contexts. From Home, choose Book a visit. On Find care, select Book on Daniel Okafor’s Primary Care card. In both contexts select the same future clinic date and enabled time before submitting either booking.
+  2. Confirm as patient A and select Done, leaving patient B’s drawer open.
+    - expect: A has a booked appointment for that slot (BR-BOOK-01).
+  3. Confirm the previously selected slot as patient B. Inspect the result, then check Upcoming for B and reload Upcoming for A.
+    - expect: B’s booking is refused and B has no matching booking. A’s booking remains booked (BR-BOOK-02).
 
-#### 1.5. Cancel before the start without a fee and reopen the slot · @BR-BOOK-03 · AC5 · P2
+#### 1.5. 05. Cancel a future visit without a fee and reopen its slot [BR-BOOK-03]
 
 **File:** `tests/booking/cancel-a-future-visit-without-a-fee-and-reopen-its-slot.spec.ts`
 
 **Steps:**
-  1. Create a booked visit for a fresh patient by posting to /api/appointments under the patient’s authenticated session. Use an open slot on the next clinic weekday. Record the appointment ID, provider, start and patient's baseline balance and charge rows in Billing.
-  2. Open Appointments → Upcoming and choose Cancel visit on the matching row. Accept the native prompt (observed). Check the appointment status and compare Billing with the baseline.
-    - expect: The visit is cancelled and no cancellation charge is added (BR-BOOK-03).
-  3. Reopen the same provider’s Book drawer and select the original date.
-    - expect: The original time is available for selection again (BR-BOOK-03).
+  1. Sign in as a fresh Silver patient. Use the authenticated provider slot lookup and POST /api/appointments to arrange a booked in-person visit on an enabled clinic slot at least one day in the future. Record the appointment ID and slot. Open Billing and record the balance and charge rows.
+  2. Open Appointments > Upcoming, select Cancel visit for the matching appointment, and accept the prompt.
+    - expect: The appointment is cancelled (BR-BOOK-03). Verify with GET /api/appointments for the same patient.
+  3. Recheck Billing. From Home, choose Book a visit. On Find care, select Book on Daniel Okafor’s Primary Care card. Select the original clinic date.
+    - expect: The balance and charge rows are unchanged and the original slot is enabled again (BR-BOOK-03).
 
-#### 1.6. Refuse cancellation after the start · @BR-BOOK-03 · AC5 · P2
+#### 1.6. 06. Refuse cancellation after the visit starts [BR-BOOK-03]
 
 **File:** `tests/booking/refuse-cancellation-after-the-visit-starts.spec.ts`
 
 **Steps:**
-  1. Sign in as a fresh patient and use the patient’s authenticated session to POST /api/appointments with a scenario-owned provider and a start one hour in the past. Use the verified fixture path in docs/system-map.md. Record the returned appointment ID and verify HTTP 201 and initial status booked as fixture preconditions.
-  2. Open Appointments → Past and locate the arranged visit by provider, start and the unique fixture reason. If the matching row offers Cancel visit, use it and accept any native prompt. If the control is absent, attempt the cancellation through PATCH /api/appointments/{id} with status cancelled under the same patient's authenticated session.
-    - expect: The cancellation attempt is refused (BR-BOOK-03).
-  3. Refresh Appointments or read the patient’s appointment list with GET /api/appointments and locate the arranged ID.
-    - expect: The appointment remains booked (BR-BOOK-03).
+  1. Sign in as a fresh Silver patient. With the patient’s authenticated session, POST /api/appointments for Daniel Okafor with an in-person visit starting one hour in the past in clinic-local time. Record the appointment ID and verify the fixture returned HTTP 201 and booked status before attempting cancellation. On a slot conflict use a nearby past minute within the documented 24-hour window.
+  2. Open Appointments > Past and locate the arranged visit. Submit PATCH /api/appointments/{id} with status cancelled using the same patient session. Read GET /api/appointments afterward.
+    - expect: The cancellation is refused and the appointment remains booked (BR-BOOK-03). Use the environment reset to clear the past fixture.
 
 ## Not implementable (no approved business rule)
 
-- **AC2 (visit modality selection and persistence of a supplied reason)** — No approved rule defines the required visit modalities or how a supplied reason is stored. BR-BOOK-06 covers a booking reason and the blank default.
-- **AC3 (other plans or visit categories)** — BR-BOOK-04 approves a copay expectation for Silver standard visits only.
+- AC-2 (partial) — No approved rule defines the in-person versus video choice or persistence of a patient-entered reason verbatim. BR-BOOK-06 covers the reason requirement and the empty-reason default.
+- AC-3 (partial) — No approved rule defines copays for plans or visit classes beyond the Silver standard visit in BR-BOOK-04.
+- AC-4 (partial) — No approved rule defines confirmation copay amounts beyond the Silver standard visit in BR-BOOK-04.
