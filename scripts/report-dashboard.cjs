@@ -6,6 +6,10 @@
 //
 // Env: same data contract as scripts/email-report.cjs plus
 //   META_FILE   - optional reports/meta.json (run duration) from report-context.cjs
+//   ALLURE_URL  - optional hosted Allure report link (shown as a chip)
+//   DASH_URL    - optional hosted animated-dashboard link (email footer)
+//   ANIM=1      - emit the animated hosted version (CSS/JS animations + links);
+//                 the static PNG always uses the settled end state
 //   PNG_OUT     - dashboard PNG target (default reports/dashboard.png)
 //   HTML_OUT    - dashboard HTML target (default reports/dashboard.html)
 //   SHOT=0      - write the HTML only, skip the Chromium screenshot
@@ -59,6 +63,7 @@ const specs = (() => {
 const executed = specs.reduce((n, s) => n + s.total, 0);
 const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
 const failedRuns = executed - passedRuns;
+const blocked = 0; // the factory blocks nothing: every scenario runs
 const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
 const healedCount = specs.filter((s) => s.healed).length;
 const appDefect = !isRelease && (defectBrIds.length > 0 || Boolean(BUG_KEY));
@@ -133,10 +138,29 @@ const R = 52;
 const CIRC = (2 * Math.PI * R).toFixed(1);
 const donutOffset = (CIRC * (1 - passRate / 100)).toFixed(1);
 
-const kpi = (label, value, color) => `
+// outcome pie (passed / failed / blocked), svg arcs on a 120 viewbox
+const pieParts = [
+  { n: passedRuns, color: '#22c55e', label: 'passed' },
+  { n: failedRuns, color: '#ef4444', label: 'failed' },
+  { n: blocked, color: '#8ea0c0', label: 'blocked' },
+].filter((p) => p.n > 0);
+function pieArcs(parts, total) {
+  if (!total) return `<circle cx="60" cy="60" r="46" fill="none" stroke="#1b2743" stroke-width="26"/>`;
+  if (parts.length === 1) return `<circle cx="60" cy="60" r="46" fill="none" stroke="${parts[0].color}" stroke-width="26"/>`;
+  const C2 = 2 * Math.PI * 46;
+  let offset = 0;
+  return parts.map((p) => {
+    const frac = p.n / total;
+    const el = `<circle cx="60" cy="60" r="46" fill="none" stroke="${p.color}" stroke-width="26" stroke-dasharray="${(C2 * frac).toFixed(1)} ${(C2 * (1 - frac)).toFixed(1)}" stroke-dashoffset="${(-C2 * offset).toFixed(1)}" transform="rotate(-90 60 60)"/>`;
+    offset += frac;
+    return el;
+  }).join('');
+}
+
+const kpi = (label, value, color, num, suf) => `
       <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:9px 10px;">
         <div style="font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:0.8px;">${label}</div>
-        <div style="font:800 21px -apple-system,Helvetica,Arial,sans-serif;color:${color || C.ink};margin-top:2px;">${value}</div>
+        <div class="kpi-num" data-n="${num ?? ''}" data-suf="${suf || ''}" style="font:800 21px -apple-system,Helvetica,Arial,sans-serif;color:${color || C.ink};margin-top:2px;">${value}</div>
       </div>`;
 
 const insightColors = { red: [C.red, 'rgba(239,68,68,0.10)'], amber: [C.amber, 'rgba(245,158,11,0.10)'], green: [C.green, 'rgba(34,197,94,0.10)'] };
@@ -156,14 +180,14 @@ const specBar = (s) => {
           <div style="font:800 12px -apple-system,Helvetica,Arial,sans-serif;color:${s.failed ? C.red : C.green};white-space:nowrap;">${s.passedCount}/${s.total}</div>
         </div>
         <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:3px;background:#1b2743;">
-          ${passW ? `<div style="width:${passW}%;background:${C.green};"></div>` : ''}
-          ${failW ? `<div style="width:${failW}%;background:${C.red};"></div>` : ''}
+          ${passW ? `<div class="bar-fill" style="width:${passW}%;background:${C.green};"></div>` : ''}
+          ${failW ? `<div class="bar-fill" style="width:${failW}%;background:${C.red};"></div>` : ''}
         </div>
       </div>`;
 };
 
 const heatCell = ({ br, failing, scenarios }) => `
-      <div style="background:${failing ? 'rgba(239,68,68,0.14)' : 'rgba(34,197,94,0.12)'};border:1px solid ${failing ? C.red : C.green};border-radius:8px;padding:7px 4px;text-align:center;">
+      <div class="heat" style="background:${failing ? 'rgba(239,68,68,0.14)' : 'rgba(34,197,94,0.12)'};border:1px solid ${failing ? C.red : C.green};border-radius:8px;padding:7px 4px;text-align:center;">
         <div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${failing ? C.red : C.green};">${esc(br)}</div>
         <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};margin-top:1px;">${scenarios} scenario${scenarios === 1 ? '' : 's'} · ${failing ? 'FAIL' : 'PASS'}</div>
       </div>`;
@@ -202,6 +226,41 @@ const trendRow = (r) => {
 
 const sectionTitle = (t) => `<div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.2px;margin:16px 0 6px 0;">${t}</div>`;
 
+// ANIM=1: the hosted version animates on load (ring fill, KPI count-up, bars
+// growing, heat cells fading in). The static PNG render never sets ANIM, so
+// it always captures the settled end state.
+const animBlock = process.env.ANIM === '1' ? `
+<style>
+  body:not(.run) .donut-arc{stroke-dashoffset:var(--full);}
+  .donut-arc{transition:stroke-dashoffset 1.3s cubic-bezier(.22,.8,.3,1);}
+  body:not(.run) .bar-fill{width:0 !important;}
+  .bar-fill{transition:width .9s cubic-bezier(.22,.8,.3,1);}
+  .heat{opacity:0;transform:scale(.85);transition:opacity .45s ease,transform .45s ease;}
+  body.run .heat{opacity:1;transform:scale(1);}
+  .hero{opacity:0;transform:translateY(10px);transition:opacity .55s ease,transform .55s ease;}
+  body.run .hero{opacity:1;transform:none;}
+</style>
+<script>
+addEventListener('load',function(){
+  requestAnimationFrame(function(){requestAnimationFrame(function(){
+    document.body.classList.add('run');
+    document.querySelectorAll('.heat').forEach(function(el,i){el.style.transitionDelay=(0.15+i*0.06)+'s';});
+    document.querySelectorAll('.bar-fill').forEach(function(el,i){el.style.transitionDelay=(0.2+i*0.05)+'s';});
+    document.querySelectorAll('.kpi-num').forEach(function(el){
+      var t=parseFloat(el.getAttribute('data-n'));var suf=el.getAttribute('data-suf')||'';
+      if(isNaN(t)||t===0&&el.textContent.trim()==='0'){return;}
+      if(isNaN(t)){return;}
+      var t0=performance.now();var D=1100;
+      var step=function(now){var p=Math.min(1,(now-t0)/D);var e=1-Math.pow(1-p,3);
+        el.textContent=Math.round(t*e)+suf;
+        if(p<1)requestAnimationFrame(step);};
+      el.textContent='0'+suf;
+      requestAnimationFrame(step);
+    });
+  });});
+});
+</script>` : '';
+
 const html = `<!DOCTYPE html>
 <html><body style="margin:0;background:${C.bg};">
 <div style="width:390px;background:${C.bg};padding:16px 14px 18px 14px;font-family:-apple-system,Helvetica,Arial,sans-serif;">
@@ -211,7 +270,7 @@ const html = `<!DOCTYPE html>
     <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};">run ${esc(runId)} &middot; ${esc(new Date().toISOString().slice(0, 10))}</div>
   </div>
 
-  <div style="background:linear-gradient(135deg, ${verdictColor}22, ${verdictColor}0d);border:1px solid ${verdictColor};border-radius:12px;padding:12px 14px;margin-top:10px;">
+  <div class="hero" style="background:linear-gradient(135deg, ${verdictColor}22, ${verdictColor}0d);border:1px solid ${verdictColor};border-radius:12px;padding:12px 14px;margin-top:10px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
       <div>
         <div style="font:900 26px -apple-system,Helvetica,Arial,sans-serif;color:${verdictColor};letter-spacing:1px;">${esc(verdict)}</div>
@@ -219,22 +278,35 @@ const html = `<!DOCTYPE html>
       </div>
       <svg width="96" height="96" viewBox="0 0 120 120" style="flex:none;">
         <circle cx="60" cy="60" r="${R}" fill="none" stroke="#1b2743" stroke-width="11"/>
-        <circle cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.green}" stroke-width="11"
+        <circle class="donut-arc" style="--full:${CIRC};" cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.green}" stroke-width="11"
           stroke-dasharray="${CIRC}" stroke-dashoffset="${donutOffset}" stroke-linecap="round" transform="rotate(-90 60 60)"/>
-        <text x="60" y="58" text-anchor="middle" fill="${C.ink}" font-size="24" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${passRate}%</text>
+        <text class="kpi-num" data-n="${passRate}" data-suf="%" x="60" y="58" text-anchor="middle" fill="${C.ink}" font-size="24" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${passRate}%</text>
         <text x="60" y="76" text-anchor="middle" fill="${C.mute}" font-size="10" font-weight="600" font-family="-apple-system,Helvetica,Arial,sans-serif">pass rate</text>
       </svg>
     </div>
   </div>
 
   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:10px;">
-    ${kpi('SCENARIOS', specs.length)}
-    ${kpi('TEST RUNS', executed)}
-    ${kpi('PASSED', passedRuns, C.green)}
-    ${kpi('FAILED', failedRuns, failedRuns ? C.red : C.ink)}
-    ${kpi('DEFECTS', BUG_KEY ? 1 : 0, BUG_KEY ? C.red : C.green)}
-    ${kpi('DURATION', duration)}
+    ${kpi('SCENARIOS', specs.length, null, specs.length)}
+    ${kpi('TEST RUNS', executed, null, executed)}
+    ${kpi('PASSED', passedRuns, C.green, passedRuns)}
+    ${kpi('FAILED', failedRuns, failedRuns ? C.red : C.ink, failedRuns)}
+    ${kpi('DEFECTS', BUG_KEY ? 1 : 0, BUG_KEY ? C.red : C.green, BUG_KEY ? 1 : 0)}
+    ${kpi('DURATION', duration, null, meta.duration_min || '', meta.duration_min ? 'm' : '')}
   </div>
+
+  <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px;margin-top:7px;display:flex;align-items:center;gap:14px;">
+    <svg width="86" height="86" viewBox="0 0 120 120" style="flex:none;">
+      ${pieArcs(pieParts, executed)}
+      <text x="60" y="65" text-anchor="middle" fill="${C.ink}" font-size="20" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${executed}</text>
+    </svg>
+    <div>
+      <div style="font:800 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.2px;">OUTCOME SPLIT</div>
+      ${pieParts.map((p) => `<div style="font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:3px;"><span style="color:${p.color};">&#9679;</span> ${p.label} ${p.n} (${Math.round((p.n / (executed || 1)) * 100)}%)</div>`).join('')}
+    </div>
+  </div>
+
+  ${process.env.ALLURE_URL ? `<div style="margin-top:7px;"><a href="${esc(process.env.ALLURE_URL)}" style="display:block;text-align:center;background:${C.panel2};border:1px solid ${C.blue};border-radius:10px;padding:8px;font:700 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.blue};text-decoration:none;">Full interactive report with per-step screenshots: Allure &#8599;</a></div>` : ''}
 
   ${sectionTitle('RELEASE LADDER')}
   <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px;">
@@ -284,8 +356,9 @@ const html = `<!DOCTYPE html>
     ${trend.map(trendRow).join('')}
   </div>` : ''}
 
-  <div style="font:600 9px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};margin-top:14px;text-align:center;">Parimi QA Factory &middot; ${esc(TICKET)}${TICKET_TITLE ? ` — ${esc(TICKET_TITLE)}` : ''} &middot; env ${esc(ENV_NAME || 'int')} &middot; full TMAP report below</div>
+  <div style="font:600 9px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};margin-top:14px;text-align:center;">Parimi QA Factory &middot; ${esc(TICKET)}${TICKET_TITLE ? ` — ${esc(TICKET_TITLE)}` : ''} &middot; env ${esc(ENV_NAME || 'int')}${process.env.ALLURE_URL ? '' : ' &middot; full TMAP report below'}</div>
 </div>
+${animBlock}
 </body></html>`;
 
 const htmlOut = process.env.HTML_OUT || path.join('reports', 'dashboard.html');

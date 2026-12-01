@@ -30,6 +30,10 @@
 //   BUG_FILE        - optional reports/bug.json from report-context.cjs
 //   DASHBOARD_FILE  - optional reports/dashboard.png from report-dashboard.cjs;
 //                     inlined into the email as cid:dashboard.png
+//   GIF_FILE        - optional reports/dashboard.gif from report-gif.cjs; when
+//                     present it replaces the static PNG (cid:dashboard.gif)
+//   ALLURE_URL      - optional hosted Allure report link (role strip + footer)
+//   DASH_URL        - optional hosted animated-dashboard link (role strip)
 //   RENDER_ONLY     - write the HTML to this path and skip the send (local renders)
 const fs = require('node:fs');
 const path = require('node:path');
@@ -38,7 +42,7 @@ const {
   SMTP2GO_API_KEY, MAIL_FROM, MAIL_TO, MAIL_CC, TICKET, RUN_URL, DECISION,
   SUMMARY_FILE, PR_URL, BUG_KEY, TICKET_TITLE, FLAKY_FILE, HEALED_FILES,
   DEFECT_BRIDS, ENV_NAME, JIRA_BASE_URL, TIMELINE_FILE, TREND_FILE, BUG_FILE,
-  DASHBOARD_FILE,
+  DASHBOARD_FILE, GIF_FILE, ALLURE_URL, DASH_URL,
   STAGE_INTAKE, STAGE_AGENT, STAGE_UAT, STAGE_PROD_SIM,
 } = process.env;
 
@@ -144,9 +148,14 @@ const dashboardPng = (() => {
   if (!DASHBOARD_FILE || !fs.existsSync(DASHBOARD_FILE)) return null;
   try { return fs.readFileSync(DASHBOARD_FILE); } catch { return null; }
 })();
-const dashboardSection = dashboardPng ? `
+const dashboardGif = (() => {
+  if (!GIF_FILE || !fs.existsSync(GIF_FILE)) return null;
+  try { return fs.readFileSync(GIF_FILE); } catch { return null; }
+})();
+const dashboardSection = dashboardGif || dashboardPng ? `
         <tr><td style="padding:14px 24px 0 24px;">
-          <img src="cid:dashboard.png" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">
+          <img src="cid:${dashboardGif ? 'dashboard.gif' : 'dashboard.png'}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
+          <div style="padding-top:6px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;">${ALLURE_URL ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Interactive Allure report (per-step screenshots, history)</a>` : ''}${ALLURE_URL && DASH_URL ? ' &middot; ' : ''}${DASH_URL ? `<a href="${esc(DASH_URL)}" style="color:${COLORS.info};">Animated dashboard</a>` : ''}</div>` : ''}
         </td></tr>` : '';
 
 // Quality level: RELEASE green/Low, HOLD on app defect red/High, otherwise amber/Medium.
@@ -243,12 +252,34 @@ const stagesRow = `
           </tr></table>
         </td></tr>`;
 
+const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
+
+// Read-this-first strip: one line per stakeholder role.
+const passingBr = brCoverage.filter((b) => !b.failing).length;
+const evidenceLink = ALLURE_URL
+  ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Allure report</a>`
+ : 'the report sections below';
+const roleLine = (role, color, text) => `
+              <tr>
+                <td width="118" valign="top" style="padding:4px 0;"><span style="display:inline-block;padding:2px 8px;border-radius:9px;background-color:${color};font:700 10px -apple-system,Helvetica,Arial,sans-serif;color:#ffffff;letter-spacing:0.4px;">${esc(role)}</span></td>
+                <td style="padding:4px 0 4px 8px;font:400 12px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.body};">${text}</td>
+              </tr>`;
+const roleStrip = `
+        <tr><td style="padding:12px 24px 0 24px;">
+          <div style="font:700 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};letter-spacing:0.8px;padding-bottom:4px;">READ THIS FIRST &mdash; BY ROLE</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${roleLine('DIRECTOR / MGR', '#6366f1', `<b>${esc(verdict)}</b>, ${esc(quality.risk.toLowerCase())} risk. ${esc(decisionBody)} Sign-off: product owner (section 11).`)}
+            ${roleLine('PRODUCT OWNER', '#0e7490', `Business rules: ${passingBr}/${brCoverage.length || 0} passing${defectBrIds.length ? `, <b style="color:${COLORS.fail};">${esc(defectBrIds.join(', '))} failing</b>` : ''}. ${isRelease ? 'The acceptance-criteria basis is met; release advised.' : 'Release held until the failing rule is fixed (sections 5 and 10).'}`)}
+            ${roleLine('DEVELOPER', '#b45309', appDefect ? `Deterministic failure in &quot;${esc((failedSpecs[0] || {}).title || 'see summary')}&quot; (${esc(defectBrIds.join(', '))}). Bug ${BUG_KEY ? `<a href="${esc(JIRA_BASE_URL || '')}/browse/${esc(BUG_KEY)}" style="color:${COLORS.info};">${esc(BUG_KEY)}</a>` : 'filed'}. Step-by-step evidence and trace: ${evidenceLink}.` : healed ? `No failing assertions. ${healed} spec(s) were healed within assertion freeze and need human review (section 10).` : 'No failing assertions in this run; nothing to fix.')}
+            ${roleLine('TESTER', '#15803d', `${passedRuns}/${executed} scenario runs passed, ${failedRuns} failed, ${blocked} blocked across ${specs.length} scenarios; ${BUG_KEY ? '1 defect filed' : 'no defects'}. Per-scenario steps, screenshots and run history: ${evidenceLink}.`)}
+          </table>
+        </td></tr>`;
+
 const scopeSection = section('1. Scope and test basis',
   `End-to-end factory run for ${esc(TICKET)}${TICKET_TITLE ? ` (${esc(TICKET_TITLE)})` : ''}: intake from Jira, plan, spec generation, execution, healing within assertion freeze, UAT and prod-sim. ` +
   `Test basis: the approved business rules ${coveredBrIds.length ? coveredBrIds.map(esc).join(', ') : 'linked to the ticket'} and the ticket's acceptance criteria. ` +
   `Every generated scenario asserts an approved BR-ID; no test code was skipped or weakened.`);
 
-const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
 const execSection = section('2. Executive summary and release advice',
   `<b>${esc(verdict)}.</b> ${esc(decisionBody)}`);
 
@@ -536,6 +567,7 @@ const html = `<!DOCTYPE html>
         ${headerSection}
         ${dashboardSection}
         ${stagesRow}
+        ${roleStrip}
         ${scopeSection}
         ${execSection}
         ${qualitySection}
@@ -571,9 +603,10 @@ const payload = {
   html_body: html,
 };
 if (MAIL_CC) payload.cc = [MAIL_CC];
-if (dashboardPng) {
-  payload.inlines = [{ filename: 'dashboard.png', fileblob: dashboardPng.toString('base64'), mimetype: 'image/png' }];
-}
+const inlines = [];
+if (dashboardGif) inlines.push({ filename: 'dashboard.gif', fileblob: dashboardGif.toString('base64'), mimetype: 'image/gif' });
+if (dashboardPng) inlines.push({ filename: 'dashboard.png', fileblob: dashboardPng.toString('base64'), mimetype: 'image/png' });
+if (inlines.length) payload.inlines = inlines;
 
 fetch('https://api.smtp2go.com/v3/email/send', {
   method: 'POST',

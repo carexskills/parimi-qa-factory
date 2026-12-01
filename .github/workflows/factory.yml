@@ -693,6 +693,27 @@ jobs:
           STAGE_UAT: ${{ needs.uat.result }}
           STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
         run: node scripts/report-dashboard.cjs
+      - name: Capture the animated dashboard as a GIF
+        if: always()
+        continue-on-error: true
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          ANIM: '1'
+          SHOT: '0'
+          HTML_OUT: reports/dashboard-animated.html
+        run: |
+          node scripts/report-dashboard.cjs
+          node scripts/report-gif.cjs
       - name: Email the run report
         if: always()
         continue-on-error: true
@@ -716,4 +737,25 @@ jobs:
           TREND_FILE: reports/trend.json
           BUG_FILE: reports/bug.json
           DASHBOARD_FILE: reports/dashboard.png
+          GIF_FILE: reports/dashboard.gif
         run: node scripts/email-report.cjs
+      - name: Post the run report to Slack
+        if: always()
+        continue-on-error: true
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CHANNEL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          DASHBOARD_FILE: reports/dashboard.png
+          GIF_FILE: reports/dashboard.gif
+        run: node scripts/slack-report.cjs
