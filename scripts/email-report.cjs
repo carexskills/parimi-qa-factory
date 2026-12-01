@@ -163,9 +163,13 @@ const dashboardGif = (() => {
   if (!GIF_FILE || !fs.existsSync(GIF_FILE)) return null;
   try { return fs.readFileSync(GIF_FILE); } catch { return null; }
 })();
-const dashboardSection = dashboardGif || dashboardPng ? `
+// Exactly one inline dashboard image. RENDER_ONLY renders (for a manual
+// mailbox send) reference cid:dashboard.gif even without local bytes: the
+// sender attaches the GIF with that Content-ID at send time.
+const dashboardCid = dashboardGif || (!dashboardPng && RENDER_TARGET) ? 'dashboard.gif' : 'dashboard.png';
+const dashboardSection = dashboardGif || dashboardPng || RENDER_TARGET ? `
         <tr><td style="padding:14px 24px 0 24px;">
-          <img src="cid:${dashboardGif ? 'dashboard.gif' : 'dashboard.png'}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
+          <img src="cid:${dashboardCid}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
           <div style="padding-top:6px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;">${ALLURE_URL ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Interactive Allure report (per-step screenshots, history)</a>` : ''}${ALLURE_URL && DASH_URL ? ' &middot; ' : ''}${DASH_URL ? `<a href="${esc(DASH_URL)}" style="color:${COLORS.info};">Animated dashboard</a>` : ''}</div>` : ''}
         </td></tr>` : '';
 
