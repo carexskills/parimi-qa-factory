@@ -22,6 +22,11 @@ Scope rules (the generator may only implement approved scope):
   do not write implementable steps for it. List it under a final
   "## Not implementable (no approved business rule)" section with its AC id and
   a one-line reason.
+- Arrange steps may use the app's REST API for starting state the UI cannot
+  create; docs/system-map.md "Fixture capabilities" lists the verified arrange
+  paths. Never write that a scenario needs application clock control or treat
+  missing setup as a blocker when an API arrange path exists; plan the API
+  arrange steps instead.
 - Expected outcomes must come from an approved business rule or from behavior
   you directly observed in the running app (mark it "observed"). Never assert
   behavior stated only in the ticket text. If ticket text conflicts with

@@ -24,8 +24,23 @@ Rules (the static gates fail the run otherwise):
   OTP codes come from the dev mailbox fixture; TOTP codes from helpers/totp.ts.
 - Each test creates its own data (unique patient per docs/data-policy.md) and
   cleans up its own bookings so a retry starts clean.
+- Arrange starting state through the app's REST API when the UI cannot create
+  it. docs/system-map.md "Fixture capabilities" lists verified arrange paths
+  (for example a visit already past its start time via POST /api/appointments).
+  A scenario whose state the UI cannot create is NOT a fixture blocker and you
+  must not skip it. Declare a blocker only when neither UI nor API can arrange
+  the state, and name it in your summary as "blocked: <missing capability>".
+  Every scenario in the plan must produce a spec: the coverage gate fails the
+  run when a scenario has no spec.
 - Run the new specs with `npx playwright test <spec>` and iterate until they
   pass. The full suite must stay green.
+- If a spec keeps failing and you have verified the failure is the APP breaking
+  an approved business rule (the rule says X, the running app observably does Y,
+  and your test asserts X correctly), do NOT delete the spec, weaken it, or
+  change the assertion to match the app's behavior. Commit the spec as it is and
+  end your summary with a line: SUSPECTED_APP_DEFECT: <spec path> <BR-ID>. The
+  factory's gates route it to the defect report. Dropping or weakening a
+  defect-catching spec makes the run hollow and fails the acceptance review.
 
 Scope gate (the run's acceptance gate and reviewers rely on it):
 - Implement only scenarios whose BR-... ids exist in business-rules/. Skip any

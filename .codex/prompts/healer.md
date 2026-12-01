@@ -12,8 +12,9 @@ Hard limits (a guard rejects your work otherwise):
 - Never add page.waitForTimeout, sleeps, or CSS/XPath locators.
 - The app is running at the BASE_URL environment variable. Run the suite with
   `npx playwright test` and debug the failures one at a time.
-- If a failure persists and you are confident the test is correct, mark it
-  test.fixme() with a comment explaining what happens instead, per your
-  instructions.
+- Never mark a test test.fixme() or test.skip(), and never delete or comment
+  out a test or scenario: a skipped test hides a failure. If a failure
+  persists deterministically, stop and report it as found; the run routes it
+  as an app defect or a broken test, never as something to hide.
 
 When the suite passes, stop and summarize what was broken and how you fixed it.
