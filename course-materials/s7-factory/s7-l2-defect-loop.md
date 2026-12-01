@@ -1,6 +1,6 @@
 # 7.2 The Planner → Generator → Healer defect loop (script)
 
-> [0:00-0:10] (Jira PP-101 with the factory's defect comment, the linked Bug PP-10, and the story's labels)
+> [0:00-0:10] (Jira PP-4 with the factory's defect comment, the linked Bug PP-10, and the story's labels)
 > "This bug report was written by no human. An agent tested this story, refused to heal a real defect, hit its stop rule, and filed the bug itself. Today you learn the loop that makes that decision - and its most important rule: when to stop healing."
 > [HIGHLIGHT: the linked Bug PP-10 and the label history: agent-failed -> agent-done.]
 
@@ -24,9 +24,9 @@
 > "On failure, the write-back does not pretend success. It files or updates the bug, labels the story agent-failed, and attaches the evidence."
 > [HIGHLIGHT: the defect branch of scripts/jira-writeback.cjs.]
 
-> [2:15-3:00] (live: dispatch the factory at PP-101; intake claims it; pause during the agent job)
+> [2:15-3:00] (live: dispatch the factory at PP-4; intake claims it; pause during the agent job)
 > "Now watch the whole loop on a real ticket. I dispatch the factory... the intake claims the story... and the agent is now planning, generating, and healing."
-> [HIGHLIGHT: the intake comment on PP-101.]
+> [HIGHLIGHT: the intake comment on PP-4.]
 > [PAUSE during the agent job. Resume when the suite result is in.]
 
 > [3:00-end] (the report job's write-back lines)
@@ -39,11 +39,11 @@ Write `healer-rules-<name>.md` listing the three change types the healer may nev
 ## How this lesson was assembled
 | Segment | Shot | Clip |
 | --- | --- | --- |
-| Opening | Jira PP-101 + linked Bug PP-10 | jira.mov |
+| Opening | Jira PP-4 + linked Bug PP-10 | jira.mov |
 | Planner prompt | .codex/prompts/planner.md | planner.mov |
 | Generator prompt | .codex/prompts/generator.md | generator.mov |
 | Healer prompt | .codex/prompts/healer.md | healer.mov |
 | Healer cap | runs 46618077052 (red, filed PP-10) and 46628160586 (green after the app fix) | cap.mov |
 | Jira write-back defect path | scripts/jira-writeback.cjs | writeback.mov |
-| Live dispatch | factory.yml dispatch at PP-101 + intake claim | live.mov |
+| Live dispatch | factory.yml dispatch at PP-4 + intake claim | live.mov |
 | Close | the run's write-back lines | close.mov |
