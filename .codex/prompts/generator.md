@@ -26,6 +26,13 @@ Rules (the static gates fail the run otherwise):
   cleans up its own bookings so a retry starts clean.
 - Run the new specs with `npx playwright test <spec>` and iterate until they
   pass. The full suite must stay green.
+- If a spec keeps failing and you have verified the failure is the APP breaking
+  an approved business rule (the rule says X, the running app observably does Y,
+  and your test asserts X correctly), do NOT delete the spec, weaken it, or
+  change the assertion to match the app's behavior. Commit the spec as it is and
+  end your summary with a line: SUSPECTED_APP_DEFECT: <spec path> <BR-ID>. The
+  factory's gates route it to the defect report. Dropping or weakening a
+  defect-catching spec makes the run hollow and fails the acceptance review.
 
 Scope gate (the run's acceptance gate and reviewers rely on it):
 - Implement only scenarios whose BR-... ids exist in business-rules/. Skip any
