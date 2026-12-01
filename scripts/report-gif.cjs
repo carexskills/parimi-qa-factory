@@ -11,7 +11,7 @@
 //   WIDTH       - capture width in CSS px (default 390)
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const HTML_FILE = process.env.HTML_FILE || path.join('reports', 'dashboard-animated.html');
 const GIF_OUT = process.env.GIF_OUT || path.join('reports', 'dashboard.gif');
@@ -54,8 +54,25 @@ if (!fs.existsSync(HTML_FILE)) {
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 1).padStart(3, '0')}.png`));
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 2).padStart(3, '0')}.png`));
 
+  // ffmpeg is on PATH on the GitHub runners; the Playwright Docker image
+  // bundles it inside the browser cache instead.
+  const ffmpeg = (() => {
+    if (!spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) return 'ffmpeg';
+    const os = require('node:os');
+    for (const root of [process.env.PLAYWRIGHT_BROWSERS_PATH || '/ms-playwright', path.join(os.homedir(), '.cache/ms-playwright')]) {
+      try {
+        for (const dir of fs.readdirSync(root)) {
+          if (dir.startsWith('ffmpeg-')) {
+            const bin = path.join(root, dir, process.platform === 'win32' ? 'ffmpeg-win.exe' : 'ffmpeg-linux');
+            if (fs.existsSync(bin)) return bin;
+          }
+        }
+      } catch { /* cache root absent */ }
+    }
+    return 'ffmpeg'; // let execFileSync report the real error
+  })();
   fs.mkdirSync(path.dirname(GIF_OUT), { recursive: true });
-  execFileSync('ffmpeg', [
+  execFileSync(ffmpeg, [
     '-y', '-framerate', String(FPS), '-i', path.join(frames, 'frame-%03d.png'),
     '-vf', `fps=${FPS},scale=${WIDTH}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4`,
     '-loop', '0', GIF_OUT,

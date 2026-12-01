@@ -7,7 +7,7 @@
 //   node scripts/docker/doctor.cjs --self     toolbox only (used by docker.yml e2e)
 //
 // Exit code 0 when every check passes, 1 otherwise.
-const { execFileSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -19,13 +19,30 @@ const ok = (name, detail) => console.log(`ok    ${name}${detail ? ` - ${detail}`
 const fail = (name, detail) => { failures += 1; console.log(`FAIL  ${name}${detail ? ` - ${detail}` : ''}`); };
 
 const versionOf = (cmd, args, match) => {
-  try {
-    const out = execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const m = out.match(match);
-    return m ? m[1] : out.trim().split('\n')[0];
-  } catch {
-    return null;
+  // Some tools (java) print their version on stderr.
+  const res = spawnSync(cmd, args, { encoding: 'utf8' });
+  if (res.error) return null;
+  const out = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+  const m = out.match(match);
+  return m ? m[1] : out.split('\n')[0] || null;
+};
+
+// ffmpeg lives on PATH on the GitHub runners; the Playwright image bundles it
+// inside the browser cache instead (same resolution report-gif.cjs uses).
+const ffmpegPath = () => {
+  if (versionOf('ffmpeg', ['-version'], /version (\S+)/)) return 'ffmpeg';
+  const os = require('node:os');
+  for (const root of [process.env.PLAYWRIGHT_BROWSERS_PATH || '/ms-playwright', path.join(os.homedir(), '.cache/ms-playwright')]) {
+    try {
+      for (const dir of fs.readdirSync(root)) {
+        if (dir.startsWith('ffmpeg-')) {
+          const bin = path.join(root, dir, process.platform === 'win32' ? 'ffmpeg-win.exe' : 'ffmpeg-linux');
+          if (fs.existsSync(bin)) return bin;
+        }
+      }
+    } catch { /* cache root absent */ }
   }
+  return null;
 };
 
 // --- Toolbox ---------------------------------------------------------------
@@ -35,8 +52,8 @@ if (nodeMajor >= 22) ok('node', process.versions.node); else fail('node', `${pro
 const pw = versionOf('npx', ['playwright', '--version'], /([\d.]+)/);
 if (pw) ok('playwright', pw); else fail('playwright', 'npx playwright --version failed');
 
-const ffmpeg = versionOf('ffmpeg', ['-version'], /version (\S+)/);
-if (ffmpeg) ok('ffmpeg', ffmpeg); else fail('ffmpeg', 'not found (dashboard GIF capture needs it)');
+const ffmpeg = ffmpegPath();
+if (ffmpeg) ok('ffmpeg', ffmpeg === 'ffmpeg' ? 'on PATH' : `bundled at ${ffmpeg}`); else fail('ffmpeg', 'not found (dashboard GIF capture needs it)');
 
 const java = versionOf('java', ['-version'], /"([^"]+)"/);
 if (java) ok('java', java); else fail('java', 'not found (Allure generation needs a JRE >= 11)');
