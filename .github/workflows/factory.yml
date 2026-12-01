@@ -418,10 +418,16 @@ jobs:
           [ "$STATUS" = green ] || [ "$STATUS" = healed-green ] || [ "$STATUS" = app-defect ]
       - name: Push the branch
         id: push
+        env:
+          # The branch can carry workflow-file changes whenever the factory
+          # itself changed since the branch point. GITHUB_TOKEN is a GitHub
+          # App token and is refused those pushes, so use the PAT (which has
+          # the workflows permission) the same way PR creation already does.
+          GH_PR_TOKEN: ${{ secrets.CODEX_AUTH_PAT || secrets.GITHUB_TOKEN }}
         run: |
           git add -A
           git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: remaining artifacts"
-          git push -u origin "${{ needs.intake.outputs.branch }}"
+          git push "https://x-access-token:${GH_PR_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/${{ needs.intake.outputs.branch }}"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       - name: Upload run evidence
         if: always()
