@@ -263,6 +263,10 @@ jobs:
             fi
             echo "Coverage gate: $SPEC_COUNT spec(s) for $SCENARIO_COUNT planned scenarios."
           fi
+          # Structural lint: run 46604178872 went RELEASE on a defective app
+          # because a refusal spec asserted its cleanup request - green on the
+          # defect, red on the fix. Fail on that shape, not after it.
+          node scripts/lint-specs.cjs
       - name: Static gates
         run: |
           npm run verify
