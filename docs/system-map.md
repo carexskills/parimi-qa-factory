@@ -46,7 +46,7 @@ Verified 1 December 2026 against the running app (local workerd, same code as th
 | Need | Arrange path | Verified |
 | --- | --- | --- |
 | A signed-in API session | `POST /api/auth/login` with a demo account, read the OTP from `GET /api/dev/mailbox?email=...` (rows appear 1.5-4 s after login; the endpoint returns only rows due), then `POST /api/auth/verify` for a Bearer token. | OTP sign-in completed 2026-12-01 |
-| A visit already past its start time (for cancellation-cutoff tests) | `POST /api/appointments` with `start` up to 24 hours in the past. The API accepts it (HTTP 201) and the appointment is stored as `booked`; the UI booking form offers future slots only. | Booked T-1h, HTTP 201, 2026-12-01 |
+| A visit already past its start time (for cancellation-cutoff tests) | `POST /api/dev/appointments` (test support) with `start` in the past. The API accepts it (HTTP 201) and the appointment is stored as `booked`. The public `POST /api/appointments` refuses past starts (422 `in_past`) and closed slots (409 `slot_unavailable`) per BR-BOOK-01; the UI booking form offers future open slots only. | Booked T-1h, HTTP 201, 2026-12-01 |
 | Cancel an appointment | `PATCH /api/appointments/{id}` with `{"status":"cancelled"}`. | 2026-12-01 |
 | Seeded demo records | Patient `PT00001` has `AP-DEMO-*`: a visit later today, a future visit, and past `done` visits. The Silver patient `PT-SILVER` signs in as `silver@parimipractice.test`. | Seeded at boot |
 

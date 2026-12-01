@@ -14,10 +14,11 @@ test.describe('Patient booking and cancellation', () => {
     const clinic = { timeZone: 'America/Los_Angeles' };
     const reason = `PP-4 cancellation cutoff ${randomUUID()}`;
     // Past visits can remain booked between runs. Use a different start on conflict.
+    // Arranged via the test-support endpoint: the public booking API refuses past starts (BR-BOOK-01).
     const arrangeVisit = async (minutesEarlier: number) => {
       const past = new Date(anHourAgo - minutesEarlier * 60_000);
       const start = `${formatDate(clinicDay(past))}T${past.toLocaleTimeString('en-GB', clinic)}`;
-      return page.request.post('/api/appointments', {
+      return page.request.post('/api/dev/appointments', {
         headers,
         data: { providerId, start, type: 'In person', reason },
       });
