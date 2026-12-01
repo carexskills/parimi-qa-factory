@@ -1,7 +1,7 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-03.
-import { test, expect } from '../../fixtures/booking-patient.js';
-import { nextWeekday } from '../../helpers/dates.js';
-import { PatientBooking, clinicDay } from '../../pages/PatientBooking.js';
+import { appointmentSession, test, expect } from '../../fixtures/booking-patient.js';
+import { formatDate, nextWeekday } from '../../helpers/dates.js';
+import { PatientBooking, clinicDay, provider } from '../../pages/PatientBooking.js';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
@@ -14,13 +14,27 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
 
     // 1. Sign in, create a future visit, and record its existing billing statements.
     await newSilverPatient(page);
-    await booking.open();
-    await booking.selectDay(date);
-    const time = await booking.timeLabel(false);
-    await booking.chooseTime(time);
+    const { headers, providerId } = await appointmentSession(page, provider);
+    const availability = await page.request.get(`/api/providers/${providerId}/slots`, {
+      headers,
+      params: { date: formatDate(date) },
+    });
+    expect(availability.ok()).toBe(true);
+    const { slots } = await availability.json() as {
+      slots: { available: boolean; start: string; label: string }[];
+    };
+    const slot = slots.find(({ available }) => available);
+    expect(slot, 'fixture slot is available').toBeDefined();
+    const { start, label: time } = slot!;
+    const arrange = await page.request.post('/api/appointments', {
+      headers,
+      data: { providerId, start, type: 'In person', reason: 'General visit' },
+    });
+    expect(arrange.status()).toBe(201);
+    const { id } = await arrange.json() as { id: string };
+    let cancelled = false;
     try {
-      await booking.confirmBooking();
-      await booking.finishBooking();
+      await booking.appointments();
       const row = booking.row(date, time);
       await expect(row.getByText('booked', { exact: true })).toBeVisible();
       await page.getByRole('link', { name: 'Billing' }).click();
@@ -31,6 +45,11 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
       // 2. Accept cancellation for the matching appointment and verify billing did not change.
       await booking.appointments();
       await booking.cancel(row);
+      const list = await page.request.get('/api/appointments', { headers });
+      expect(list.ok()).toBe(true);
+      const { items } = await list.json() as { items: { id: string; status: string }[] };
+      expect(items.find((appointment) => appointment.id === id)?.status).toBe('cancelled');
+      cancelled = true;
       await page.getByRole('link', { name: 'Billing' }).click();
       await expect(balance).toBeVisible();
       await expect(balance).toHaveText(previousBalance);
@@ -43,7 +62,13 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
       await expect(reopened).toBeVisible();
       await expect(reopened).toBeEnabled();
     } finally {
-      await booking.cleanUp();
+      if (!cancelled) {
+        const cleanup = await page.request.patch(`/api/appointments/${id}`, {
+          headers,
+          data: { status: 'cancelled' },
+        });
+        expect(cleanup.ok(), 'release the scenario-owned appointment').toBe(true);
+      }
     }
   });
 });

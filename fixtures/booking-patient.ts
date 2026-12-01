@@ -5,6 +5,18 @@ import { createSyntheticPatient } from './data.js';
 
 type MailboxMessage = { code: string; receivedAt: string };
 
+export async function appointmentSession(page: Page, provider: string) {
+  const headers = await page.evaluate(() => ({
+    Authorization: 'Bearer ' + localStorage.getItem('parimipractice.token'),
+  }));
+  const providers = await page.request.get('/api/providers', { headers });
+  expect(providers.ok()).toBe(true);
+  const { items } = await providers.json() as { items: { id: string; name: string }[] };
+  const providerId = items.find(({ name }) => name === provider)?.id;
+  expect(providerId, 'fixture provider exists').toBeDefined();
+  return { headers, providerId: providerId! };
+}
+
 export const test = base.extend<{ newSilverPatient: (page: Page) => Promise<void> }>({
   newSilverPatient: async ({ request }, use) => {
     await use(async (page) => {

@@ -21,9 +21,11 @@ test.describe('PP-4 test plan — Patient books a visit and sees the copay', () 
     await expect(day).toBeDisabled();
     await expect(day.click({ timeout: 750 })).rejects.toBeInstanceOf(errors.TimeoutError);
 
-    // 3. Verify that the patient has no booking in Upcoming.
+    // 3. Verify that the patient has no booking in Upcoming or Past.
     await booking.close();
     await booking.appointments();
     await booking.expectEmptyUpcoming();
+    await page.getByRole('tab', { name: 'Past', exact: true }).click();
+    await expect(page.getByRole('tabpanel').getByText('Nothing here yet.', { exact: true })).toBeVisible();
   });
 });
