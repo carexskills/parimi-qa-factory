@@ -18,8 +18,13 @@ const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
 const brPattern = /BR-[A-Z]+-\d{2}/g;
 
 function specBrIds(file) {
-  const absolute = path.join(root, file);
-  if (!fs.existsSync(absolute)) return [];
+  // The JSON report's suite.file is relative to testDir (tests/), not the repo
+  // root: 'booking/foo.spec.ts', not 'tests/booking/foo.spec.ts'. Run
+  // 46612037929's defect spec failed deterministically yet classified as
+  // appDefect=false because the header lookup never resolved. Try both roots.
+  const candidates = [path.join(root, file), path.join(root, 'tests', file)];
+  const absolute = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!absolute) return [];
   const header = fs.readFileSync(absolute, 'utf8').split('\n').find((line) => line.trim() !== '') || '';
   return header.match(brPattern) || [];
 }
