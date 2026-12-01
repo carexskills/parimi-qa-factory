@@ -209,6 +209,10 @@ jobs:
             if [ -n "$NEWEST" ]; then mv "$NEWEST" "$PLAN"; else cp "$RUNNER_TEMP/planner-last.md" "$PLAN"; fi
           fi
           test -s "$PLAN"
+          # The fallback above can silently reuse a stale plan from the branch
+          # or the booking format example. Refuse a plan that is not about
+          # this ticket.
+          grep -qi "$TICKET" "$PLAN" || { echo "::error::Plan $PLAN does not name $TICKET; refusing a stale or wrong-ticket plan."; exit 1; }
       - name: Commit intake and plan
         run: |
           git add requirements/ specs/plans/
@@ -230,6 +234,17 @@ jobs:
         run: |
           git add -A
           git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: generated tests"
+      - name: Generation acceptance gate
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          BASE=$(git merge-base origin/main HEAD)
+          ADDED=$(git diff --name-only "$BASE" HEAD -- tests/ || true)
+          if [ -z "$ADDED" ]; then
+            echo "::error::Generator produced no specs for this ticket. Read the generator output and the plan's 'Not implementable' section for the reason (for example, no approved BR-IDs). Refusing to report a green run with zero generated tests."
+            exit 1
+          fi
+          printf 'Specs on this branch:\n%s\n' "$ADDED"
       - name: Static gates
         run: |
           npm run verify

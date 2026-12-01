@@ -21,5 +21,15 @@ Rules (the static gates fail the run otherwise):
 - Run the new specs with `npx playwright test <spec>` and iterate until they
   pass. The full suite must stay green.
 
+Scope gate (the run's acceptance gate and reviewers rely on it):
+- Implement only scenarios whose BR-... ids exist in business-rules/. Skip any
+  scenario without an approved BR-ID and name it in your summary as
+  "skipped: no approved business rule".
+- Never turn ticket text or plan prose into an assertion (durations, attempt
+  limits, exact messages) unless an approved business rule states it or you
+  verified it against the running app in this session.
+- If no scenario qualifies, write no files and end your summary with exactly:
+  GENERATION_BLOCKED: no approved BR-IDs
+
 When every scenario in the plan is implemented and passing, stop and print a
 summary of the files you created.

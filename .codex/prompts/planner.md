@@ -15,5 +15,18 @@ Inputs:
 - The plan format follows specs/plans/booking-plan.md: numbered scenarios with
   concrete steps, expected outcomes, the seed file, and the target spec path.
 
+Scope rules (the generator may only implement approved scope):
+- Tag every scenario with the BR-... ids it covers, taken only from files that
+  exist in business-rules/. Never invent a rule id.
+- If a ticket acceptance criterion has no approved BR-ID in business-rules/,
+  do not write implementable steps for it. List it under a final
+  "## Not implementable (no approved business rule)" section with its AC id and
+  a one-line reason.
+- Expected outcomes must come from an approved business rule or from behavior
+  you directly observed in the running app (mark it "observed"). Never assert
+  behavior stated only in the ticket text. If ticket text conflicts with
+  observed app behavior, record the conflict in the plan notes as a suspected
+  product defect and write no scenario asserting the ticket's claim.
+
 Save the plan with planner_save_plan to exactly this path: __PLAN__
 Do not write or edit any other file. Do not write any test code.
