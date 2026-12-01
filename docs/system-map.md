@@ -38,3 +38,16 @@ Paths below are relative to `/api`; braces denote path parameters. These are doc
 | `insurance-cards`, `insurance`, `bills` | `/insurance-cards`, `/insurance/eligibility`, `/bills`, `/bills/{id}/pay` | Insurance cards, eligibility, bills and payments. |
 | `visit-summaries`, `documents`, `intake`, `consents` | `/visit-summaries/{id}`, `/documents`, `/documents/{id}`, `/intake`, `/consents` | Visit summaries, document management, intake and consent submission. |
 | `admin`, `users`, `audit`, `flags`, `me` | `/admin/{kpis,visits-series,reset-demo,claims}`, `/users`, `/users/{id}`, `/audit`, `/audit/history`, `/flags`, `/flags/{key}`, `/me/faults` | Reporting, demo reset, user management, audit history, feature flags and training fault controls. |
+
+## Fixture capabilities
+
+Verified 1 December 2026 against the running app (local workerd, same code as the Docker image). Use these to arrange starting state the UI cannot create; API arrange with the app's own session is a legitimate fixture, not a shortcut around the UI under test.
+
+| Need | Arrange path | Verified |
+| --- | --- | --- |
+| A signed-in API session | `POST /api/auth/login` with a demo account, read the OTP from `GET /api/dev/mailbox?email=...` (rows appear 1.5-4 s after login; the endpoint returns only rows due), then `POST /api/auth/verify` for a Bearer token. | OTP sign-in completed 2026-12-01 |
+| A visit already past its start time (for cancellation-cutoff tests) | `POST /api/appointments` with `start` up to 24 hours in the past. The API accepts it (HTTP 201) and the appointment is stored as `booked`; the UI booking form offers future slots only. | Booked T-1h, HTTP 201, 2026-12-01 |
+| Cancel an appointment | `PATCH /api/appointments/{id}` with `{"status":"cancelled"}`. | 2026-12-01 |
+| Seeded demo records | Patient `PT00001` has `AP-DEMO-*`: a visit later today, a future visit, and past `done` visits. The Silver patient `PT-SILVER` signs in as `silver@parimipractice.test`. | Seeded at boot |
+
+Never wait on the wall clock or ask for application clock control: arrange the state directly.
