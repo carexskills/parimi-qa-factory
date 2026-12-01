@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: factory-${{ github.event.inputs.ticket || 'poll' }}
@@ -97,6 +98,8 @@ jobs:
           chmod 600 environments/preview.secrets.env
       - name: Start preview
         run: bash scripts/env.sh up preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Smoke tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/preview.env)
@@ -178,6 +181,8 @@ jobs:
           chmod 600 "environments/${{ needs.intake.outputs.target_env }}.secrets.env"
       - name: Start the target environment
         run: bash scripts/env.sh up "${{ needs.intake.outputs.target_env }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Export BASE_URL from the env file
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' "environments/${{ needs.intake.outputs.target_env }}.env")
@@ -485,6 +490,8 @@ jobs:
           else
             bash scripts/env.sh up uat
           fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Full suite on uat
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/uat.env)
@@ -518,6 +525,8 @@ jobs:
           chmod 600 environments/prod-sim.secrets.env
       - name: Start prod-sim
         run: bash scripts/env.sh up prod-sim
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Read-only tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/prod-sim.env)
