@@ -1,14 +1,14 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-01, BR-BOOK-04, BR-BOOK-06.
 import { test, expect } from '../../fixtures/booking-patient.js';
-import { nextWeekday } from '../../helpers/dates.js';
-import { PatientBooking, clinicDay } from '../../pages/PatientBooking.js';
+import { PatientBooking } from '../../pages/PatientBooking.js';
+import { futureSlotDate } from './future-slot-date.js';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test.describe('PP-4 test plan — Patient books a visit and sees the copay', () => {
-  test('Book an open future standard visit and check the Silver copay and default reason', async ({ page, newSilverPatient }) => {
+  test('Book an open future standard visit and check the Silver copay and default reason', async ({ page, newSilverPatient }, testInfo) => {
     const booking = new PatientBooking(page);
-    const date = nextWeekday(nextWeekday(clinicDay()));
+    const date = futureSlotDate(2, testInfo.repeatEachIndex);
 
     // 1. Sign in as a Silver patient. Open the provider calendar and select an in-person visit and an enabled future time.
     await newSilverPatient(page);

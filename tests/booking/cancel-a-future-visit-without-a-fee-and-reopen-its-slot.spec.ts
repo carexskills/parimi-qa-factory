@@ -1,14 +1,15 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-03.
 import { appointmentSession, test, expect } from '../../fixtures/booking-patient.js';
-import { formatDate, nextWeekday } from '../../helpers/dates.js';
-import { PatientBooking, clinicDay, provider } from '../../pages/PatientBooking.js';
+import { formatDate } from '../../helpers/dates.js';
+import { PatientBooking, provider } from '../../pages/PatientBooking.js';
+import { futureSlotDate } from './future-slot-date.js';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test.describe('PP-4 test plan — Patient books a visit and sees the copay', () => {
-  test('Cancel a future visit without a fee and reopen its slot', async ({ page, newSilverPatient }) => {
+  test('Cancel a future visit without a fee and reopen its slot', async ({ page, newSilverPatient }, testInfo) => {
     const booking = new PatientBooking(page);
-    const date = nextWeekday(clinicDay());
+    const date = futureSlotDate(1, testInfo.repeatEachIndex);
     const balance = page.getByTestId('balance-due');
     const charges = page.getByRole('table').getByRole('row').filter({ has: page.getByRole('cell') });
 

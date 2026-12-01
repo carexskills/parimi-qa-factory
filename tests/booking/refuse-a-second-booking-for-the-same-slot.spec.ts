@@ -1,17 +1,17 @@
 // Spec: specs/plans/pp-4-plan.md; BR-IDs: BR-BOOK-01, BR-BOOK-02.
 import { test, expect } from '../../fixtures/booking-patient.js';
-import { nextWeekday } from '../../helpers/dates.js';
-import { PatientBooking, clinicDay } from '../../pages/PatientBooking.js';
+import { PatientBooking } from '../../pages/PatientBooking.js';
+import { futureSlotDate } from './future-slot-date.js';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test.describe('PP-4 test plan — Patient books a visit and sees the copay', () => {
-  test('Refuse a second booking for the same slot', async ({ page, browser, baseURL, newSilverPatient }) => {
+  test('Refuse a second booking for the same slot', async ({ page, browser, baseURL, newSilverPatient }, testInfo) => {
     const secondContext = await browser.newContext({ baseURL, timezoneId: 'America/New_York' });
     const secondPage = await secondContext.newPage();
     const first = new PatientBooking(page);
     const second = new PatientBooking(secondPage);
-    const date = nextWeekday(nextWeekday(nextWeekday(clinicDay())));
+    const date = futureSlotDate(3, testInfo.repeatEachIndex);
     try {
       // 1. Sign in as two unique patients and select the same future slot.
       await newSilverPatient(page);
