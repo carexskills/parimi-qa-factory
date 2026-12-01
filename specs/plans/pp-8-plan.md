@@ -6,9 +6,10 @@ PP-8 covers patient sign-in with email, password and a six-digit email code, ten
 
 Requirements traceability uses AC1 through AC5 in ticket order. The approved business-rules directory contains only booking and cancellation rules, so no approved BR-ID applies. Obtain human-authored authentication BR-IDs before generating BR-tagged acceptance tests. Proposed Gherkin target is specs/auth/sign-in.feature. The seed tests/seed.spec.ts signs in a Silver patient and was used for reconnaissance. For every execution scenario, start separately in a clean signed-out context and use the mailbox pattern from fixtures/patient.ts, which the seed imports. The seed's preauthenticated page is unsuitable as the actual scenario starting state.
 
-Reconnaissance at BASE_URL reached patient Home from the seed, then sign-out, #/login and #/verify. The verification screen has six individually labeled inputs, Verify and continue, Resend code and Use a different account. EN and ES change core sign-in labels. The Spanish form displayed Show password in English. Confirm whether ancillary text is within the localization acceptance scope. Expiry and lockout expectations come from the ticket and were not exercised during reconnaissance.
+Browser exploration at BASE_URL reached patient Home via the mailbox-backed seed, then sign-out, #/login and #/verify. EN and ES switch the core sign-in labels. Spanish mode shows Verifica tu identidad, Verificar y continuar, and Reenviar código. Show password, the digit input accessible names, and Use a different account remained in English. Confirm whether all ancillary and accessibility labels must be localized. Expiry and lockout are planned checks pending execution.
 
-Reset from the versioned seed before the run, provision uniquely named synthetic patients per scenario, and reserve disposable accounts for lockout. Run every language or input variant with its own fresh state. Use credentials from fixture configuration at execution time. Keep credentials, addresses, OTPs and message bodies out of artifacts. A missing account, mailbox fixture or controllable backend clock is a setup blocker. For expiry boundaries use authoritative server issuance and verification times. A browser-only clock cannot establish those boundaries. If backend time cannot be controlled, run an elapsed-time check with submission safely on either side and record exact-boundary coverage as pending. The plan interprets ten minutes as expiring at exactly 600 seconds. A mismatch with a ticket expectation is a suspected product defect.
+Reset from the versioned seed before the run, provision uniquely named synthetic patients per scenario, and reserve disposable accounts for lockout. Run every language or input variant with its own fresh state. Use credentials from fixture configuration at execution time. Keep credentials, addresses, OTPs and message bodies out of artifacts. A missing account or mailbox fixture blocks any scenario that depends on it. For expiry boundaries use authoritative server issuance and verification times. A browser-only clock cannot establish those boundaries. If backend time cannot be controlled, run an elapsed-time check with submission safely on either side and record exact-boundary coverage as pending. The plan interprets ten minutes as expiring at exactly 600 seconds. A mismatch with a ticket expectation is a suspected product defect.
+
 
 ## Test Scenarios
 
@@ -16,7 +17,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
 
 **Seed:** `tests/seed.spec.ts`
 
-#### 1.1. 1. Valid credentials require an emailed code before patient access (P1 · AC1, AC2)
+#### 1.1. Valid credentials require an emailed code before patient access (P1 · AC1, AC2)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -31,8 +32,10 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
     - expect: A fresh code containing exactly six decimal digits is delivered to the patient's test mailbox.
   5. Fill Digit 1 of 6 through Digit 6 of 6 in order. If the screen still awaits submission, select Verify and continue.
     - expect: The verification succeeds, the app reaches #/patient/home, and the displayed patient identity matches the account provisioned for this run.
+  6. In a separate fresh challenge, attempt to open /app#/patient/labs after entering valid credentials and before submitting a code.
+    - expect: The app requires verification or returns to sign-in. No lab data is displayed.
 
-#### 1.2. 2. An unused code remains valid immediately before ten minutes (P1 · AC2)
+#### 1.2. An unused code remains valid immediately before ten minutes (P1 · AC2)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -45,7 +48,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
   4. Using an isolated backend test clock, have the verifier receive the first complete submission at issuance + 9 minutes 59 seconds. Enter the six digits and use Verify and continue if needed.
     - expect: The verification succeeds, the app reaches #/patient/home, and the displayed patient identity matches the account provisioned for this run.
 
-#### 1.3. 3. An unused code expires at ten minutes (P1 · AC2)
+#### 1.3. An unused code expires at ten minutes (P1 · AC2)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -59,7 +62,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
     - expect: The code is rejected in both runs and the patient receives a verification error or a prompt to obtain a new code.
     - expect: No authenticated patient session, Home or health data becomes available.
 
-#### 1.4. 4. Incomplete, nonnumeric and wrong codes cannot sign in (P1 · AC1, AC2)
+#### 1.4. Incomplete, nonnumeric and wrong codes cannot sign in (P1 · AC1, AC2)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -73,7 +76,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
     - expect: Incomplete or nonnumeric input is blocked or rejected. A complete wrong code is rejected with a verification error.
     - expect: No authenticated patient session, Home or health data becomes available.
 
-#### 1.5. 5. A consumed code cannot complete a fresh challenge (P1 · AC2)
+#### 1.5. A consumed code cannot complete a fresh challenge (P1 · AC2)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -88,7 +91,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
     - expect: The previous code is rejected.
     - expect: No authenticated patient session, Home or health data becomes available.
 
-#### 1.6. 6. A wrong password gives the same error for registered and unregistered emails (P1 · AC3)
+#### 1.6. A wrong password gives the same error for registered and unregistered emails (P1 · AC3)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -97,8 +100,9 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
   2. Submit the active patient's email with an incorrect password and capture the visible error and resulting screen. In a separate clean context, submit a syntactically valid unregistered test-domain address with the same incorrect password.
     - expect: Both submissions show equivalent generic error wording and presentation. Both remain on the sign-in form without an OTP challenge or any indication of account existence.
     - expect: No authenticated patient session, Home or health data becomes available.
+    - expect: The registered patient's test inbox receives no new sign-in code for the rejected submission.
 
-#### 1.7. 7. The fifth incorrect password locks the account (P1 · AC4)
+#### 1.7. The fifth incorrect password locks the account (P1 · AC4)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -112,7 +116,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
   4. From a new signed-out context, submit the same patient's correct credentials.
     - expect: Neither a verification challenge nor an authenticated session is granted. Lockout guidance remains available.
 
-#### 1.8. 8. Correct credentials are still accepted after four wrong passwords (P1 · AC4)
+#### 1.8. Correct credentials are still accepted after four wrong passwords (P1 · AC4)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -125,7 +129,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
   4. Fill Digit 1 of 6 through Digit 6 of 6 in order. If the screen still awaits submission, select Verify and continue.
     - expect: The verification succeeds, the app reaches #/patient/home, and the displayed patient identity matches the account provisioned for this run.
 
-#### 1.9. 9. Patients can complete sign-in in English and Spanish (P1 · AC5, AC1, AC2)
+#### 1.9. Patients can complete sign-in in English and Spanish (P1 · AC5, AC1, AC2)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
@@ -140,7 +144,7 @@ Reset from the versioned seed before the run, provision uniquely named synthetic
   5. Enter the code using the selected locale's six digit controls. Use that locale's verification action if needed.
     - expect: The verification succeeds, the app reaches #/patient/home, and the displayed patient identity matches the account provisioned for this run.
 
-#### 1.10. 10. Credential and lockout errors work in both languages (P2 · AC5, AC3, AC4)
+#### 1.10. Credential and lockout errors work in both languages (P2 · AC5, AC3, AC4)
 
 **File:** `tests/auth/pp-8-sign-in.spec.ts`
 
