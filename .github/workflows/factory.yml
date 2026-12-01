@@ -563,6 +563,12 @@ jobs:
       BRANCH: ${{ needs.intake.outputs.branch }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - name: Download agent evidence (per-spec results for the email card)
         if: always()
         continue-on-error: true
@@ -665,6 +671,28 @@ jobs:
               echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
             fi
           } > "$RUNNER_TEMP/summary.md"
+      - name: Collect report context (timeline, trend, bug, duration)
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/report-context.cjs
+      - name: Render the dashboard infographic
+        if: always()
+        continue-on-error: true
+        env:
+          TICKET: ${{ needs.intake.outputs.ticket }}
+          TICKET_TITLE: ${{ needs.intake.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLAKY_FILE: reports/flaky.json
+          HEALED_FILES: ${{ needs.agent.outputs.healed_files }}
+          DEFECT_BRIDS: ${{ needs.agent.outputs.defect_brids }}
+          ENV_NAME: ${{ needs.intake.outputs.target_env }}
+          STAGE_INTAKE: ${{ needs.intake.result }}
+          STAGE_AGENT: ${{ needs.agent.result }}
+          STAGE_UAT: ${{ needs.uat.result }}
+          STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+        run: node scripts/report-dashboard.cjs
       - name: Email the run report
         if: always()
         continue-on-error: true
@@ -684,4 +712,8 @@ jobs:
           STAGE_AGENT: ${{ needs.agent.result }}
           STAGE_UAT: ${{ needs.uat.result }}
           STAGE_PROD_SIM: ${{ needs.prod-sim.result }}
+          TIMELINE_FILE: reports/timeline.json
+          TREND_FILE: reports/trend.json
+          BUG_FILE: reports/bug.json
+          DASHBOARD_FILE: reports/dashboard.png
         run: node scripts/email-report.cjs
