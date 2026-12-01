@@ -21,6 +21,9 @@ export default defineConfig({
   // The sign-in fixture may try several fresh inbox codes when parallel tests
   // share the demo patient's mailbox, so give tests room beyond the 30s default.
   timeout: 60_000,
+  // The app injects up to ~4s of simulated latency on data endpoints; give
+  // auto-retrying assertions room beyond the 5s default so specs do not race it.
+  expect: { timeout: 15_000 },
   // Show the test list in the terminal and write an HTML report under reports/.
   // CI also asks for a JSON report (PLAYWRIGHT_JSON_REPORT) to classify failures.
   reporter: reporters,

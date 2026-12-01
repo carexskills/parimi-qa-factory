@@ -245,6 +245,24 @@ jobs:
             exit 1
           fi
           printf 'Specs on this branch:\n%s\n' "$ADDED"
+          # Coverage: the generator must implement every scenario in the plan, not
+          # a subset. Run 46582684672 went green with 5 specs for a 6-scenario
+          # plan because the generator silently skipped one; fail loudly instead.
+          TICKET_LC=$(echo "${{ needs.intake.outputs.ticket }}" | tr 'A-Z' 'a-z')
+          PLAN="specs/plans/${TICKET_LC}-plan.md"
+          if [ -f "$PLAN" ]; then
+            # Scenario headings are '### N.' or, in plans with groups, '#### N.M' -
+            # count whichever level the plan uses.
+            SCENARIOS=$(awk '/^## (Test )?Scenarios/{f=1;next} /^## /{f=0} f && /^#### /{deep++} f && /^### /{top++} END{n=deep>0?deep:top; print n}' "$PLAN")
+            SCENARIO_COUNT=${SCENARIOS:-0}
+            SPEC_COUNT=$(printf '%s\n' "$ADDED" | grep -c '\.spec\.ts$' || true)
+            if [ "$SCENARIO_COUNT" -gt 0 ] && [ "$SPEC_COUNT" -lt "$SCENARIO_COUNT" ]; then
+              echo "::error::Plan $PLAN has $SCENARIO_COUNT scenarios but only $SPEC_COUNT spec(s) on this branch. The generator skipped scenarios - implement every scenario in the plan."
+              awk '/^## (Test )?Scenarios/{f=1;next} /^## /{f=0} f && (/^### / || /^#### /)' "$PLAN"
+              exit 1
+            fi
+            echo "Coverage gate: $SPEC_COUNT spec(s) for $SCENARIO_COUNT planned scenarios."
+          fi
       - name: Static gates
         run: |
           npm run verify
@@ -258,8 +276,11 @@ jobs:
         # the run cancelled. Fail with evidence instead.
         timeout-minutes: 25
         run: |
-          set -uo pipefail
+          # GitHub runs steps with bash -e; disable it so the exit-code capture
+          # and the output writes below always run, then hand the code back.
+          set +e
           node scripts/flaky-check.cjs --out "$RUNNER_TEMP/flaky.json"; RC=$?
+          set -e
           echo "rc=$RC" >> "$GITHUB_OUTPUT"
           if [ -s "$RUNNER_TEMP/flaky.json" ]; then
             echo "app_defect=$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"

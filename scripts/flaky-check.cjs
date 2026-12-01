@@ -49,20 +49,19 @@ if (!changed.length) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'flaky-'));
 
-// Count repeat outcomes from a Playwright JSON report: one spec entry per repeat.
+// Count repeat outcomes from a Playwright JSON report: with --repeat-each=3 the
+// report carries one spec whose tests array holds one entry per repeat.
 function countRepeats(reportPath) {
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   let okCount = 0;
   let total = 0;
   function walk(suite) {
     for (const spec of suite.specs || []) {
-      total += 1;
-      const tests = spec.tests || [];
-      const ok = tests.length > 0 && tests.every((t) => {
+      for (const t of spec.tests || []) {
+        total += 1;
         const rs = t.results || [];
-        return rs.some((r) => r.status === 'passed') && !rs.some((r) => r.status === 'failed' || r.status === 'timedOut');
-      });
-      if (ok) okCount += 1;
+        if (rs.some((r) => r.status === 'passed') && !rs.some((r) => r.status === 'failed' || r.status === 'timedOut')) okCount += 1;
+      }
     }
     for (const child of suite.suites || []) walk(child);
   }
