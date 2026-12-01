@@ -24,6 +24,10 @@ Rules (the static gates fail the run otherwise):
   OTP codes come from the dev mailbox fixture; TOTP codes from helpers/totp.ts.
 - Each test creates its own data (unique patient per docs/data-policy.md) and
   cleans up its own bookings so a retry starts clean.
+- Never set test.use() or per-test overrides for trace, screenshot or video:
+  evidence policy belongs to playwright.config.ts (the factory captures full
+  evidence under ALLURE_RESULTS_DIR) and the lint rejects specs that switch
+  it off.
 - Arrange starting state through the app's REST API when the UI cannot create
   it. docs/system-map.md "Fixture capabilities" lists verified arrange paths
   (for example a visit already past its start time via POST /api/appointments).
