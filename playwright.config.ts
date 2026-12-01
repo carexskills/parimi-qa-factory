@@ -12,6 +12,12 @@ const reporters: ReporterDescription[] = [
 if (process.env.PLAYWRIGHT_JSON_REPORT) {
   reporters.push(['json', { outputFile: process.env.PLAYWRIGHT_JSON_REPORT }]);
 }
+// Allure: enabled in CI (ALLURE_RESULTS_DIR). Captures per-step detail and
+// attaches screenshots, videos and traces for pass AND fail.
+const allure = Boolean(process.env.ALLURE_RESULTS_DIR);
+if (allure) {
+  reporters.push(['allure-playwright', { resultsDir: process.env.ALLURE_RESULTS_DIR, detail: true }]);
+}
 
 export default defineConfig({
   // Run the repository's Playwright tests from the tests directory.
@@ -35,12 +41,12 @@ export default defineConfig({
     timezoneId: 'America/New_York',
     // Run headed only when HEADED=1; otherwise run headless.
     headless: process.env.HEADED !== '1',
-    // Keep a trace only for failed tests.
-    trace: 'retain-on-failure',
+    // Allure runs keep full evidence for pass AND fail; otherwise failures only.
+    trace: allure ? 'on' : 'retain-on-failure',
     // Keep a screenshot only for failed tests.
-    screenshot: 'only-on-failure',
+    screenshot: allure ? 'on' : 'only-on-failure',
     // Keep a video only for failed tests.
-    video: 'retain-on-failure',
+    video: allure ? 'on' : 'retain-on-failure',
   },
   // Run exactly one browser project: Chromium.
   projects: [

@@ -120,6 +120,10 @@ jobs:
     permissions:
       contents: write
       packages: read
+    env:
+      # Allure results for every Playwright run in this job (flaky check,
+      # heal rounds, final loop): merged into one report by the report job.
+      ALLURE_RESULTS_DIR: allure-results
     outputs:
       status: ${{ steps.loop.outputs.status || steps.flaky.outputs.status }}
       app_defect: ${{ steps.loop.outputs.app_defect || steps.flaky.outputs.app_defect }}
@@ -425,6 +429,7 @@ jobs:
         with:
           name: agent-evidence
           path: |
+            allure-results/
             reports/
             test-results/
             specs/plans/
@@ -551,7 +556,10 @@ jobs:
       contents: read
       packages: read
       pull-requests: write
+      pages: write
+      id-token: write
     env:
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
       JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
       JIRA_API_TOKEN_WRITE: ${{ secrets.JIRA_API_TOKEN_WRITE }}
@@ -714,6 +722,59 @@ jobs:
         run: |
           node scripts/report-dashboard.cjs
           node scripts/report-gif.cjs
+      - name: Restore previous Allure history
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-history
+          path: allure-results/history
+      - name: Generate the Allure report and assemble the Pages site
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          mkdir -p site
+          if [ -d allure-results ] && ls allure-results/*-result.json >/dev/null 2>&1; then
+            npx allure generate allure-results --clean -o site/allure
+          else
+            echo "No Allure results in this run; skipping report generation."
+          fi
+          # Landing page: the animated dashboard; the static PNG/GIF stay
+          # addressable for the email and Slack image blocks.
+          if [ -f reports/dashboard-animated.html ]; then
+            cp reports/dashboard-animated.html site/index.html
+          elif [ -f reports/dashboard.html ]; then
+            cp reports/dashboard.html site/index.html
+          fi
+          cp -f reports/dashboard.png reports/dashboard.gif site/ 2>/dev/null || true
+          printf 'Run: %s\nAllure: %s/allure/\n' "$RUN_URL" "$SITE_URL" > site/run.txt
+      - name: Persist Allure history for the next run
+        if: always() && hashFiles('site/allure/history') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-history
+          path: site/allure/history
+          retention-days: 30
+          overwrite: true
+      - name: Publish the report site to GitHub Pages
+        if: always()
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+      - name: Upload the Pages artifact
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+      - name: Deploy to GitHub Pages
+        if: always()
+        continue-on-error: true
+        id: deploy
+        uses: actions/deploy-pages@v4
       - name: Email the run report
         if: always()
         continue-on-error: true
@@ -738,6 +799,8 @@ jobs:
           BUG_FILE: reports/bug.json
           DASHBOARD_FILE: reports/dashboard.png
           GIF_FILE: reports/dashboard.gif
+          ALLURE_URL: ${{ env.SITE_URL }}/allure/
+          DASH_URL: ${{ env.SITE_URL }}/
         run: node scripts/email-report.cjs
       - name: Post the run report to Slack
         if: always()
