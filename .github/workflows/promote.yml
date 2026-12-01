@@ -73,6 +73,8 @@ jobs:
           chmod 600 environments/preview.secrets.env
       - name: Deploy the pinned digest to preview
         run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Smoke tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/preview.env)
@@ -106,6 +108,8 @@ jobs:
           chmod 600 environments/int.secrets.env
       - name: Deploy the pinned digest to int
         run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up int
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Smoke tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/int.env)
@@ -139,6 +143,8 @@ jobs:
           chmod 600 environments/uat.secrets.env
       - name: Deploy the pinned digest to uat
         run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up uat
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Full suite on uat
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/uat.env)
@@ -172,6 +178,8 @@ jobs:
           chmod 600 environments/prod-sim.secrets.env
       - name: Deploy the pinned digest to prod-sim
         run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up prod-sim
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Read-only tests
         run: |
           PORT=$(sed -n 's/^HOST_PORT=//p' environments/prod-sim.env)
