@@ -1,74 +1,68 @@
 # Section 7 setup guide — your own factory, ready for lecture 7.1
+# DRAFT v2 (Plus-auth aligned) — for review, not yet shipped
 
 Sections 1-6 built the test project. Section 7 runs the unattended factory
-on YOUR accounts: your GitHub fork, your Jira site, your OpenAI key. Do
+on YOUR accounts: your GitHub fork, your Jira site, your Codex sign-in. Do
 these six steps once; every lecture after that just dispatches and reads.
 
-Time: about 30 minutes. Cost: Jira and GitHub are free at this scale; the
-OpenAI key needs a small paid balance (one factory run costs roughly
-$2-5; set the monthly cap in step 4).
+Time: about 30 minutes. Cost: Jira and GitHub are free at this scale. For
+the AI agent you have two ways to sign Codex in (step 4): with a ChatGPT
+account you already pay for (no additional spend), or with a prepaid
+OpenAI API key (a few dollars per factory run).
 
 ## Step 1 — Fork the repo and switch on Actions
-
-1. Open `https://github.com/carexskills/parimi-qa-factory` and click
-   **Fork** (keep the name, or rename - both work).
-2. In your fork, open **Actions**. GitHub disables workflows on forks:
-   click "I understand my workflows, go ahead and enable them".
-3. Clone your fork and fetch the lesson tags:
-
-```bash
-git clone https://github.com/<you>/parimi-qa-factory.git
-cd parimi-qa-factory
-git fetch --tags
-```
-
-Verify: the Actions tab lists `factory.yml`, `promote.yml`,
-`release.yml`, `env-check.yml`, `nightly-drift.yml`, `keepalive.yml`.
+[unchanged from v1]
 
 ## Step 2 — Your Jira site and one practice ticket
-
-1. Create a free Jira site (up to 10 users) at atlassian.com.
-2. Configure the project per `docs/jira-setup.md` (statuses, issue
-   types, fields). The free tier covers everything the factory uses.
-3. Create one ticket, label it `qa-agent`, put it in the status
-   "Ready for testing". Any short, testable acceptance criteria work -
-   the course practice ticket PP-8 is the model.
-
-Verify: you can open the ticket and see the `qa-agent` label.
+[unchanged from v1]
 
 ## Step 3 — Two scoped Jira API tokens
+[unchanged from v1]
 
-Full background: `docs/jira-api-tokens.md`. Short version:
+## Step 4 — Sign Codex in: ChatGPT account (recommended) or API key
 
-1. Go to `id.atlassian.com/manage-profile` -> Security -> "Create API
-   token with scopes". Create token **READ** with scope `read:jira-work`.
-2. Create token **WRITE** with scopes `read:jira-work` AND
-   `write:jira-work` (the write token needs read too - it reads the
-   available transitions).
-3. Set the expiry field to one year and record the date. Rotation is a
-   lecture 7.6 exercise.
-4. Find your cloud id:
-   `https://<yoursite>.atlassian.net/_edge/tenant_info`.
-5. Your Jira base URL is the GATEWAY, not the site:
-   `https://api.atlassian.com/ex/jira/<cloudId>`. Using the site URL
-   with a scoped token returns 404 "issue does not exist" - the classic
-   mistake from lecture 7.6.
+The factory's agent steps run the Codex CLI. Codex supports two sign-ins;
+the workflow (`.github/workflows/factory.yml`, "Authenticate codex" step)
+picks ChatGPT-account auth when the `CODEX_AUTH_JSON` secret is set and
+falls back to an API key otherwise. Choose ONE.
 
-Verify (replace the values):
+### Option A — ChatGPT account (Plus or above), recommended
+
+If you already have a ChatGPT Plus subscription, this path adds no
+spend: Codex usage is included in the subscription within its rate
+limits. (It is not free for everyone — a student without Plus should
+use option B or get Plus; do not present it as free.)
+
+1. On your own machine, install the Codex CLI and sign in with your
+   ChatGPT account:
 
 ```bash
-curl -s -u "<you@email>:<READ_TOKEN>" \
-  "https://api.atlassian.com/ex/jira/<cloudId>/rest/api/3/issue/<TICKET>" | head -5
+npm install -g @openai/codex
+codex login   # opens the browser; choose "Sign in with ChatGPT"
 ```
 
-The ticket JSON comes back. A 404 here means the base URL, not the ticket.
+2. The sign-in writes a session file at `~/.codex/auth.json`. Put its
+   exact contents in a repo secret named `CODEX_AUTH_JSON`.
+   IMPORTANT: only do this in a PRIVATE fork. auth.json is a live
+   session credential — anyone who can read your repo's secrets or
+   Actions logs could use your ChatGPT account.
+3. Codex refreshes that session as it runs. The workflow stores the
+   refreshed session back into the secret so the next run starts fresh
+   (the official advanced pattern for ChatGPT-account auth in CI). For
+   that one write it needs a PAT: create a classic PAT with the `repo`
+   scope and save it as secret `CODEX_AUTH_PAT`.
+4. Set the repo variable `CODEX_MODEL` to a model your ChatGPT sign-in
+   actually serves. Never guess the model name: run one job and read the
+   model from its log, or check what your plan offers. The course's own
+   Plus account was served `gpt-6.2-sol` — codex-named API models such
+   as `gpt-5.3-codex` are REJECTED under ChatGPT-account auth.
 
-## Step 4 — OpenAI key with a spend cap
+### Option B — OpenAI API key (pay per run)
 
 1. Create an OpenAI API key in a project of its own.
 2. Set a monthly spend limit on that project (the runbook's first budget
    rule). One factory ticket run costs roughly $2-5 on `gpt-5.3-codex`.
-3. Ask the key which models it may use - never guess:
+3. Ask the key which models it may use — never guess:
 
 ```bash
 curl -s https://api.openai.com/v1/models \
@@ -77,6 +71,9 @@ curl -s https://api.openai.com/v1/models \
 
 Pick a codex-family model from the list. The course key uses
 `gpt-5.3-codex`.
+4. Save the key as repo secret `OPENAI_API_KEY` and set the repo
+   variable `CODEX_MODEL` to the model you picked. Do NOT set
+   `CODEX_AUTH_JSON` with this option (it takes precedence).
 
 ## Step 5 — Repo secrets and one repo variable
 
@@ -86,7 +83,9 @@ Secrets (New repository secret):
 
 | Name | Value |
 |---|---|
-| `OPENAI_API_KEY` | the key from step 4 |
+| `CODEX_AUTH_JSON` | contents of ~/.codex/auth.json (option A only) |
+| `CODEX_AUTH_PAT` | classic PAT, repo scope (option A only) |
+| `OPENAI_API_KEY` | the key from step 4 (option B only) |
 | `JIRA_EMAIL` | your Atlassian account email |
 | `JIRA_BASE_URL` | `https://api.atlassian.com/ex/jira/<cloudId>` |
 | `JIRA_API_TOKEN_READ` | the READ token |
@@ -94,26 +93,14 @@ Secrets (New repository secret):
 | `JWT_SECRET` | `parimipractice-training-secret-change-me` (training default) |
 | `PARIMIPRACTICE_TOTP_SECRET` | `PARIMIPRACTICETOTPDEMO22` (published training value) |
 
-Variables (Variables tab): `CODEX_MODEL` = the codex model from step 4.
+Variables (Variables tab): `CODEX_MODEL` = the model from step 4.
 
-The last two are demo values for the fictional ParimiPractice training
-app, public on purpose - see the repo README's security note. Never use
-them anywhere real.
+[same training-values security note as v1]
 
 ## Step 6 — Prove it end to end
-
-```bash
-gh workflow run factory.yml -f ticket=<TICKET>
-gh run watch
-```
-
-Watch intake claim your ticket: the `agent-running` label appears, the
-agent job runs planner -> generator -> (healer), and the run ends with a
-Jira comment, labels and a pull request. That is the machine lecture
-7.2 walks through.
-
-If anything stalls, `docs/runbook.md` has the symptom table - the
-failure playbook is the lecture 7.6 material, and it works on your fork
-exactly as written.
-
-You are ready for lecture 7.1.
+[unchanged from v1, plus:] The run ends with a Jira comment, labels and
+a pull request. If the pull request is missing and the log shows a
+PR-creation warning, your GitHub org forces a read-only GITHUB_TOKEN;
+the workflow already falls back to `CODEX_AUTH_PAT` for PR creation, or
+enable "Allow GitHub Actions to create and approve pull requests" in
+Actions settings.

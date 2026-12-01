@@ -19,8 +19,8 @@ the factory writes a Bug ticket and stops. [Diagram: ticket -> plan -> tests
   product), then build the loop that wrote it.
 - One long pause: the agent job runs planner + generator (several minutes).
   Narrate, stop recording, resume when the plan file exists.
-- Mask: nothing secret on screen, but keep the OPENAI_API_KEY secret page
-  out of frame if Settings is opened.
+- Mask: nothing secret on screen, but keep the secrets page out of frame
+  if Settings is opened (CODEX_AUTH_JSON/CODEX_AUTH_PAT or OPENAI_API_KEY).
 - Deliverable for Resources: the healed-tests list from a real run (text
   file), plus `.codex/prompts/healer.md`.
 

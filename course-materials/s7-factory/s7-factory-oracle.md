@@ -27,8 +27,11 @@ note). Real tokens go into GitHub secrets and ignored local files only.
 
 Follow the setup guide (s7-setup-guide.md) steps 1-5: fork the repo and
 enable Actions, create the Jira project and one `qa-agent` ticket, mint
-the two scoped tokens, create the OpenAI key with a monthly cap, then set
-the seven repo secrets (`OPENAI_API_KEY`, `JIRA_EMAIL`, `JIRA_BASE_URL`
+the two scoped tokens, set up codex auth - an OpenAI API key with a
+monthly cap, or the ChatGPT-account auth bundle (`auth.json` plus a personal
+access token) - then set the repo secrets (`CODEX_AUTH_JSON` +
+`CODEX_AUTH_PAT` for ChatGPT-account auth, or `OPENAI_API_KEY` for API-key
+auth, plus `JIRA_EMAIL`, `JIRA_BASE_URL`
 (gateway URL), `JIRA_API_TOKEN_READ`, `JIRA_API_TOKEN_WRITE`, `JWT_SECRET`,
 `PARIMIPRACTICE_TOTP_SECRET`) and the repo variable `CODEX_MODEL`.
 
@@ -120,6 +123,19 @@ wait_for_health() {
   "${compose[@]}" logs --no-color app >&2
   return 1
 }
+
+# Private GHCR images need an authenticated pull; the Docker Hub course image
+# does not. Login only when the pinned image is on ghcr.io and a token exists.
+app_image=$(sed -n 's/^APP_IMAGE=//p' "$env_file")
+if [[ "$action" == "up" && "$app_image" == ghcr.io/* ]]; then
+  ghcr_token=${GH_TOKEN:-${GH_PR_TOKEN:-}}
+  if [[ -n "$ghcr_token" ]]; then
+    printf '%s' "$ghcr_token" | docker login ghcr.io -u token --password-stdin >/dev/null
+  else
+    echo "APP_IMAGE is on ghcr.io but no GH_TOKEN/GH_PR_TOKEN is set; the pull will fail." >&2
+    exit 1
+  fi
+fi
 
 case "$action" in
   up)
@@ -493,9 +509,10 @@ Key principles:
 - If multiple errors exist, fix them one at a time and retest
 - Provide clear explanations of what was broken and how you fixed it
 - You will continue this process until the test runs successfully without any failures or errors.
-- If the error persists and you have high level of confidence that the test is correct, mark this test as test.fixme()
-  so that it is skipped during the execution. Add a comment before the failing step explaining what is happening instead
-  of the expected behavior.
+- Never mark a test test.fixme() or test.skip(), and never delete or comment out a test or scenario: a skipped
+  test hides a failure. If the error persists deterministically and you are confident the test is correct, stop and
+  report the failure as found, with the evidence; the run routes it as an app defect or a broken test, never as
+  something to hide.
 - Do not ask user questions, you are not interactive tool, do the most reasonable thing possible to pass the test.
 - Never wait for networkidle or use other discouraged or deprecated apis
 """
@@ -528,6 +545,24 @@ Inputs:
 - The plan format follows specs/plans/booking-plan.md: numbered scenarios with
   concrete steps, expected outcomes, the seed file, and the target spec path.
 
+Scope rules (the generator may only implement approved scope):
+- Tag every scenario with the BR-... ids it covers, taken only from files that
+  exist in business-rules/. Never invent a rule id.
+- If a ticket acceptance criterion has no approved BR-ID in business-rules/,
+  do not write implementable steps for it. List it under a final
+  "## Not implementable (no approved business rule)" section with its AC id and
+  a one-line reason.
+- Arrange steps may use the app's REST API for starting state the UI cannot
+  create; docs/system-map.md "Fixture capabilities" lists the verified arrange
+  paths. Never write that a scenario needs application clock control or treat
+  missing setup as a blocker when an API arrange path exists; plan the API
+  arrange steps instead.
+- Expected outcomes must come from an approved business rule or from behavior
+  you directly observed in the running app (mark it "observed"). Never assert
+  behavior stated only in the ticket text. If ticket text conflicts with
+  observed app behavior, record the conflict in the plan notes as a suspected
+  product defect and write no scenario asserting the ticket's claim.
+
 Save the plan with planner_save_plan to exactly this path: __PLAN__
 Do not write or edit any other file. Do not write any test code.
 ```
@@ -552,13 +587,62 @@ Rules (the static gates fail the run otherwise):
 - Each spec starts with a header comment naming the spec path and every BR-... id it covers.
 - Never use page.waitForTimeout or any sleep; never use CSS or XPath locators
   (role, text, label and test-id locators only).
+- Every spec must pass 3 consecutive runs. Assert only stable end states with
+  auto-retrying expect() on role/text/label/test-id locators. After an action
+  that updates the UI asynchronously (booking, saving, cancelling), first wait
+  for the final visible state - the confirmation dialog or status message -
+  with expect(...).toBeVisible(), then assert its content. Never assert on
+  transient or intermediate text.
 - Never hard-code dates: build them with helpers/dates.ts from the runner clock.
 - Sign in per test through the UI or the existing storageState fixture; mailbox
   OTP codes come from the dev mailbox fixture; TOTP codes from helpers/totp.ts.
 - Each test creates its own data (unique patient per docs/data-policy.md) and
   cleans up its own bookings so a retry starts clean.
+- Never set test.use() or per-test overrides for trace, screenshot or video:
+  evidence policy belongs to playwright.config.ts (the factory captures full
+  evidence under ALLURE_RESULTS_DIR) and the lint rejects specs that switch
+  it off.
+- Arrange starting state through the app's REST API when the UI cannot create
+  it. docs/system-map.md "Fixture capabilities" lists verified arrange paths
+  (for example a visit already past its start time via POST /api/appointments).
+  A scenario whose state the UI cannot create is NOT a fixture blocker and you
+  must not skip it. Declare a blocker only when neither UI nor API can arrange
+  the state, and name it in your summary as "blocked: <missing capability>".
+  Every scenario in the plan must produce a spec: the coverage gate fails the
+  run when a scenario has no spec.
+- Negative scenarios (the rule refuses an action): perform the refused action
+  unconditionally and assert the refusal itself - the error message or the API
+  refusal status - then assert the state stayed unchanged. Never wrap the
+  refused action in a conditional such as `if (await cancel.count())` or
+  `if (await cancel.isEnabled())`: a skipped attempt passes silently on a
+  defective app. When the UI does not expose the action in the arranged state,
+  perform it through the app's REST API with the same role the rule governs
+  and assert the refusal status there.
+- Assertions belong to the scenario, never to setup or cleanup. Cleanup code
+  (try/finally, test hooks) must tolerate refusal: accept any 2xx/4xx, or use
+  a role allowed to perform the action, and never expect() a cleanup request
+  to succeed. A cleanup assertion that only passes when the app breaks the
+  rule inverts the test: green on the defect, red on the fix. The spec lint
+  (scripts/lint-specs.cjs) fails the run on expect() inside cleanup.
 - Run the new specs with `npx playwright test <spec>` and iterate until they
   pass. The full suite must stay green.
+- If a spec keeps failing and you have verified the failure is the APP breaking
+  an approved business rule (the rule says X, the running app observably does Y,
+  and your test asserts X correctly), do NOT delete the spec, weaken it, or
+  change the assertion to match the app's behavior. Commit the spec as it is and
+  end your summary with a line: SUSPECTED_APP_DEFECT: <spec path> <BR-ID>. The
+  factory's gates route it to the defect report. Dropping or weakening a
+  defect-catching spec makes the run hollow and fails the acceptance review.
+
+Scope gate (the run's acceptance gate and reviewers rely on it):
+- Implement only scenarios whose BR-... ids exist in business-rules/. Skip any
+  scenario without an approved BR-ID and name it in your summary as
+  "skipped: no approved business rule".
+- Never turn ticket text or plan prose into an assertion (durations, attempt
+  limits, exact messages) unless an approved business rule states it or you
+  verified it against the running app in this session.
+- If no scenario qualifies, write no files and end your summary with exactly:
+  GENERATION_BLOCKED: no approved BR-IDs
 
 When every scenario in the plan is implemented and passing, stop and print a
 summary of the files you created.
@@ -583,23 +667,28 @@ Hard limits (a guard rejects your work otherwise):
 - Never add page.waitForTimeout, sleeps, or CSS/XPath locators.
 - The app is running at the BASE_URL environment variable. Run the suite with
   `npx playwright test` and debug the failures one at a time.
-- If a failure persists and you are confident the test is correct, mark it
-  test.fixme() with a comment explaining what happens instead, per your
-  instructions.
+- Never mark a test test.fixme() or test.skip(), and never delete or comment
+  out a test or scenario: a skipped test hides a failure. If a failure
+  persists deterministically, stop and report it as found; the run routes it
+  as an app defect or a broken test, never as something to hide.
 
 When the suite passes, stop and summarize what was broken and how you fixed it.
 ```
 
-Check 6 (uses your OpenAI key, a few cents):
+Check 6 (uses your codex auth - included in ChatGPT-account plans, a few
+cents on an API key):
 
 ```bash
+# ChatGPT-account auth: place your auth.json at ~/.codex/auth.json and export
+#   CODEX_AUTH_PAT=<your personal access token>
+# API-key auth:
 printenv OPENAI_API_KEY | codex login --with-api-key
 codex exec --trust --ephemeral --skip-git-repo-check -s read-only \
   -m "$CODEX_MODEL" -c model_reasoning_effort='"low"' "Reply with the word ok"
 ```
 
-It answers ok. A 404 on the model means CODEX_MODEL is not one your key
-may use - ask the key (setup guide step 4).
+It answers ok. A 404 on the model means CODEX_MODEL is not one your auth
+may use - ask it (setup guide step 4).
 
 ## Part 7 - scripts/jira-intake.cjs: pick and claim (plain code, no AI)
 
@@ -772,6 +861,7 @@ async function writeIntakeResult(issue, reclaimed) {
     ticket: key,
     env,
     requirements_file: `requirements/${key}.md`,
+    title: String(issue.fields.summary || '').replace(/[=\n\r]+/g, ' ').trim(),
   });
 }
 
@@ -983,55 +1073,197 @@ CREATE scripts/flaky-check.cjs - new tests must pass 3 times in a row before the
 ```javascript
 #!/usr/bin/env node
 // Flaky gate: every new or changed spec on this branch passes 3 times in a row.
-// Usage: node scripts/flaky-check.cjs [base-ref]   (default: origin/main)
+// Usage: node scripts/flaky-check.cjs [base-ref] [--only spec1 spec2 ...] [--out FILE]
+//
+// Classification is PER TEST, never per file: a test that fails all 3 repeats
+// and carries a BR-ID is a suspected app defect even when its file-mates pass
+// (run 46595640176: a file mixing one 0/3 BR-BOOK-03 scenario with two passing
+// scenarios was misclassified "flaky" per file and handed to the healer).
+//
+// With --out, writes a triage JSON alongside the usual console output:
+//   { specs: [{file, passedCount, total, verdict, tests: [{title, passed, runs, verdict, brIds}]}],
+//     failures, deterministic: [{file, test, brIds}], flaky, appDefect, defectBrIds }
+// verdict (per test): green (3/3), deterministic (0/3 - candidate app defect),
+// flaky (1-2/3). A spec file's verdict is its worst test's.
+// BR-ID extraction reuses scripts/classify-run.cjs on the same report so the
+// verdict can never diverge from the classifier the test loop uses.
 
 const { execFileSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
 
-const base = process.argv[2] || 'origin/main';
+const argv = process.argv.slice(2);
+const outIdx = argv.indexOf('--out');
+const outFile = outIdx >= 0 ? argv[outIdx + 1] : null;
+const onlyIdx = argv.indexOf('--only');
+const only = onlyIdx >= 0 ? argv.slice(onlyIdx + 1).filter((a) => a.endsWith('.spec.ts')) : null;
+const positional = argv.filter((a, i) => !a.startsWith('--') && i !== outIdx + 1 && (onlyIdx < 0 || i < onlyIdx));
 
-let mergeBase;
-try {
-  mergeBase = git('merge-base', 'HEAD', base).trim();
-} catch {
-  console.error(`flaky-check: cannot find merge-base with ${base} (fetch the base branch first).`);
-  process.exit(2);
+let changed;
+if (only) {
+  changed = only;
+} else {
+  const base = positional[0] || 'origin/main';
+  let mergeBase;
+  try {
+    mergeBase = git('merge-base', 'HEAD', base).trim();
+  } catch {
+    console.error(`flaky-check: cannot find merge-base with ${base} (fetch the base branch first).`);
+    process.exit(2);
+  }
+  changed = git('diff', '--name-only', '--diff-filter=AM', `${mergeBase}..HEAD`, '--', 'tests/')
+    .split('\n')
+    .filter((file) => /\.spec\.ts$/.test(file));
 }
-
-const changed = git('diff', '--name-only', '--diff-filter=AM', `${mergeBase}..HEAD`, '--', 'tests/')
-  .split('\n')
-  .filter((file) => /\.spec\.ts$/.test(file));
 
 if (!changed.length) {
   console.log('flaky-check: no new or changed specs on this branch; nothing to check.');
   process.exit(0);
 }
 
-console.log(`flaky-check: ${changed.length} spec(s), each must pass 3 times in a row (no retries):`);
-const failures = [];
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'flaky-'));
+
+// Per-test repeat outcomes from a Playwright JSON report: with --repeat-each=3
+// the report carries one spec whose tests array holds one entry per repeat.
+// Returns [{title, passed, runs, failures}]: runs = repeats seen, failures =
+// the error texts of the failed repeats (for BR-ID evidence).
+function testRepeats(reportPath) {
+  const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  const byTitle = new Map();
+  function walk(suite) {
+    for (const spec of suite.specs || []) {
+      for (const t of spec.tests || []) {
+        const key = spec.title;
+        if (!byTitle.has(key)) byTitle.set(key, { title: key, passed: 0, runs: 0, failures: [] });
+        const entry = byTitle.get(key);
+        for (const r of t.results || []) {
+          entry.runs += 1;
+          if (r.status === 'passed') entry.passed += 1;
+          if (r.status === 'failed' || r.status === 'timedOut') {
+            const texts = (r.errors && r.errors.length ? r.errors.map((e) => e.message || '') : [r.error && r.error.message || '']);
+            entry.failures.push(texts.join('\n'));
+          }
+        }
+      }
+    }
+    for (const child of suite.suites || []) walk(child);
+  }
+  for (const suite of report.suites || []) walk(suite);
+  return [...byTitle.values()];
+}
+
+const testVerdict = (t) => (t.runs > 0 && t.passed === t.runs ? 'green' : t.passed === 0 && t.runs > 0 ? 'deterministic' : 'flaky');
+
+console.log(`flaky-check: ${changed.length} spec(s), each test must pass 3 times in a row (no retries):`);
+const specs = [];
 for (const file of changed) {
   process.stdout.write(`- ${file}: `);
+  const resultsJson = path.join(tmp, `${path.basename(file, '.spec.ts')}.json`);
+  // No --reporter on the command line: it would REPLACE the config's reporter
+  // list and drop the JSON report playwright.config.ts wires to
+  // PLAYWRIGHT_JSON_REPORT (run 46591737141 classified every failing spec 0/3
+  // deterministic because the repeat counts never got a report).
   const result = spawnSync(
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['playwright', 'test', file, '--repeat-each=3', '--retries=0', '--reporter=list'],
-    { cwd: root, encoding: 'utf8' },
+    ['playwright', 'test', file, '--repeat-each=3', '--retries=0'],
+    { cwd: root, encoding: 'utf8', env: { ...process.env, PLAYWRIGHT_JSON_REPORT: resultsJson } },
   );
-  if (result.status === 0) {
+  let tests = [];
+  try {
+    tests = testRepeats(resultsJson);
+  } catch {
+    // No usable JSON report: fall back to the exit code (0 = all green,
+    // else one synthetic 0/3 test so the failure is still classified).
+    tests = result.status === 0
+      ? [{ title: '(whole file)', passed: 3, runs: 3, failures: [] }]
+      : [{ title: '(whole file)', passed: 0, runs: 3, failures: [] }];
+  }
+  for (const t of tests) t.verdict = testVerdict(t);
+  const passedCount = tests.reduce((n, t) => n + t.passed, 0);
+  const total = tests.reduce((n, t) => n + t.runs, 0);
+  const worst = tests.some((t) => t.verdict === 'deterministic') ? 'deterministic'
+    : tests.some((t) => t.verdict === 'flaky') ? 'flaky' : 'green';
+  if (worst === 'green') {
     process.stdout.write('3/3 passed\n');
   } else {
-    process.stdout.write('FAILED\n');
-    failures.push(file);
+    process.stdout.write(`FAILED (${tests.filter((t) => t.verdict !== 'green').map((t) => `${t.title} [${t.verdict} ${t.passed}/${t.runs}]`).join('; ')})\n`);
     console.error((result.stdout || '').split('\n').slice(-40).join('\n'));
+  }
+  specs.push({ file, passedCount, total, verdict: worst, tests, resultsJson });
+}
+
+// BR-IDs per deterministic test: reuse the exact classifier the test loop
+// uses on the same report, then intersect by test title so a flaky file-mate
+// can never donate or hide a BR-ID.
+function classify(file, resultsJson) {
+  try {
+    const classified = spawnSync(process.execPath, [path.join(root, 'scripts', 'classify-run.cjs'), resultsJson], { cwd: root, encoding: 'utf8' });
+    return JSON.parse(classified.stdout || '{}').failed || [];
+  } catch {
+    return [];
+  }
+}
+for (const s of specs) {
+  if (!s.tests.some((t) => t.verdict === 'deterministic')) continue;
+  const failed = classify(s.file, s.resultsJson);
+  for (const t of s.tests) {
+    if (t.verdict !== 'deterministic') continue;
+    const hit = failed.find((f) => f.title === t.title);
+    t.brIds = hit ? hit.brIds : [];
   }
 }
 
-if (failures.length) {
-  console.error(`flaky-check: ${failures.length} spec(s) did not pass 3 times in a row.`);
-  process.exit(1);
+const failures = specs.filter((s) => s.verdict !== 'green').map((s) => s.file);
+const deterministic = [];
+for (const s of specs) {
+  for (const t of s.tests.filter((x) => x.verdict === 'deterministic')) {
+    deterministic.push({ file: s.file, test: t.title, brIds: t.brIds || [] });
+  }
 }
-console.log('flaky-check: every new or changed spec passed 3 times in a row.');
+const defectBrIds = [...new Set(deterministic.flatMap((d) => d.brIds))];
+const appDefect = defectBrIds.length > 0;
+// Heal candidates: files whose non-green tests are ALL intermittent. Any
+// deterministic failure (defect or broken test) keeps the file out of the
+// healer's reach - healing it could hide a real defect.
+const flaky = specs
+  .filter((s) => s.verdict === 'flaky' && !s.tests.some((t) => t.verdict === 'deterministic'))
+  .map((s) => s.file);
+
+const summary = {
+  specs: specs.map(({ file, passedCount, total, verdict, tests }) => ({
+    file,
+    passedCount,
+    total,
+    verdict,
+    tests: tests.map(({ title, passed, runs, verdict, brIds }) => ({ title, passed, runs, verdict, ...(brIds ? { brIds } : {}) })),
+  })),
+  failures,
+  deterministic,
+  flaky,
+  appDefect,
+  defectBrIds,
+};
+if (outFile) fs.writeFileSync(outFile, JSON.stringify(summary, null, 2));
+
+if (!failures.length) {
+  console.log('flaky-check: every new or changed spec passed 3 times in a row.');
+  process.exit(0);
+}
+console.error(`flaky-check: ${failures.length} spec(s) did not pass 3 times in a row.`);
+if (deterministic.length) {
+  console.error(`flaky-check: deterministic (0/3): ${deterministic.map((d) => `${d.file} :: ${d.test}${d.brIds.length ? ' [' + d.brIds.join(',') + ']' : ''}`).join(', ')}`);
+}
+if (flaky.length) {
+  console.error(`flaky-check: intermittent only (healable): ${flaky.join(', ')}`);
+}
+if (appDefect) {
+  console.error(`flaky-check: deterministic failures carry BR-IDs (${defectBrIds.join(', ')}); routing to the app-defect report path, not the healer.`);
+}
+process.exit(1);
 ```
 
 `scripts/classify-run.cjs` - full contents (classifies the run outcome for the report stage):
@@ -1057,8 +1289,13 @@ const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
 const brPattern = /BR-[A-Z]+-\d{2}/g;
 
 function specBrIds(file) {
-  const absolute = path.join(root, file);
-  if (!fs.existsSync(absolute)) return [];
+  // The JSON report's suite.file is relative to testDir (tests/), not the repo
+  // root: 'booking/foo.spec.ts', not 'tests/booking/foo.spec.ts'. Run
+  // 46612037929's defect spec failed deterministically yet classified as
+  // appDefect=false because the header lookup never resolved. Try both roots.
+  const candidates = [path.join(root, file), path.join(root, 'tests', file)];
+  const absolute = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!absolute) return [];
   const header = fs.readFileSync(absolute, 'utf8').split('\n').find((line) => line.trim() !== '') || '';
   return header.match(brPattern) || [];
 }
@@ -1857,12 +2094,26 @@ jobs:
             echo "healed_files=$HEALED_FILES"
           } >> "$GITHUB_OUTPUT"
           [ "$STATUS" = green ] || [ "$STATUS" = healed-green ] || [ "$STATUS" = app-defect ]
+      - name: Preserve the flaky report for the report job
+        if: always()
+        run: |
+          # The test loop's Playwright HTML reporter wipes reports/ when it
+          # writes its own report, erasing the flaky step's copy. Re-copy
+          # after the loop so the evidence upload always carries it.
+          mkdir -p reports
+          cp "$RUNNER_TEMP/flaky.json" reports/flaky.json 2>/dev/null || true
       - name: Push the branch
         id: push
+        env:
+          # The branch can carry workflow-file changes whenever the factory
+          # itself changed since the branch point. GITHUB_TOKEN is a GitHub
+          # App token and is refused those pushes, so use the PAT (which has
+          # the workflows permission) the same way PR creation already does.
+          GH_PR_TOKEN: ${{ secrets.CODEX_AUTH_PAT || secrets.GITHUB_TOKEN }}
         run: |
           git add -A
           git diff --cached --quiet || git commit -m "${{ needs.intake.outputs.ticket }}: remaining artifacts"
-          git push -u origin "${{ needs.intake.outputs.branch }}"
+          git push "https://x-access-token:${GH_PR_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/${{ needs.intake.outputs.branch }}"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       - name: Upload run evidence
         if: always()
@@ -2120,6 +2371,10 @@ jobs:
               echo "Business rules failing: ${{ needs.agent.outputs.defect_brids }}"
             fi
           } > "$RUNNER_TEMP/summary.md"
+      - name: Rebuild the flaky report from Allure results when missing
+        if: always()
+        continue-on-error: true
+        run: node scripts/report-inputs.cjs
       - name: Collect report context (timeline, trend, bug, duration)
         if: always()
         continue-on-error: true
@@ -2161,6 +2416,10 @@ jobs:
           SHOT: '0'
           HTML_OUT: reports/dashboard-animated.html
         run: |
+          # ubuntu-26.04 runners dropped ffmpeg from the image, and
+          # Playwright's bundled ffmpeg cannot encode GIF (no palette
+          # filters), so install the real thing.
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           node scripts/report-dashboard.cjs
           node scripts/report-gif.cjs
       - name: Restore previous Allure history
@@ -2768,11 +3027,16 @@ async function main() {
   }
   write('timeline.json', timeline);
 
-  // Trend: recent factory runs, newest first, current run excluded.
+  // Trend: recent factory runs, newest first. Only EARLIER runs of the
+  // factory workflow itself: the workflow_id query parameter is not always
+  // honoured, and ci.yml/docker.yml/pages-redeploy runs otherwise leak in
+  // (run 46628160586's email listed newer ci/docker runs as "trend").
   const trend = [];
-  const runs = await gh(`/actions/runs?workflow_id=factory.yml&per_page=10`);
+  const runs = await gh(`/actions/runs?workflow_id=factory.yml&per_page=30`);
   for (const run of (runs && runs.workflow_runs) || []) {
-    if (String(run.id) === runId) continue;
+    if (String(run.id) === runId) continue; // this run is the report's subject
+    if (run.path && run.path !== '.github/workflows/factory.yml') continue;
+    if (runId && Number(run.id) > Number(runId)) continue; // never list newer runs
     if (!run.conclusion) continue; // still running: not a result yet
     if (trend.length >= 5) break;
     trend.push({
@@ -2847,27 +3111,22 @@ const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
 const healedList = (HEALED_FILES || '').split(/[,\s]+/).filter(Boolean);
 const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
 
-const specs = (() => {
-  const data = readJson(FLAKY_FILE, null);
-  if (!data) return [];
-  return (data.specs || []).map((s) => {
-    const healed = healedList.some((h) => s.file.endsWith(h));
-    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
-    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
-    return {
-      title, brIds, healed,
-      passedCount: s.passedCount, total: s.total,
-      pct: s.total ? Math.round((s.passedCount / s.total) * 100) : 0,
-      failed: s.total - s.passedCount,
-    };
-  });
-})();
+// Canonical totals: the same numbers the email and Slack report show
+// (scripts/report-totals.cjs). First-window wobbles a RELEASE re-proved
+// green are reported as healed flaky retries, never as failures.
+const { computeTotals } = require('./report-totals.cjs');
+const totals = computeTotals(readJson(FLAKY_FILE, null), { isRelease });
+const specs = totals.specs.map((s) => ({
+  ...s,
+  healed: s.healed || healedList.some((h) => s.file.endsWith(h)),
+}));
 
-const executed = specs.reduce((n, s) => n + s.total, 0);
-const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
-const failedRuns = executed - passedRuns;
-const blocked = 0; // the factory blocks nothing: every scenario runs
-const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
+const executed = totals.executed;
+const passedRuns = totals.passedFinal;
+const passedClean = totals.passedClean;
+const failedRuns = totals.failedFinal;
+const flakyRetries = totals.flakyRetries;
+const passRate = totals.passRate;
 const healedCount = specs.filter((s) => s.healed).length;
 const appDefect = !isRelease && (defectBrIds.length > 0 || Boolean(BUG_KEY));
 
@@ -2914,11 +3173,13 @@ if (appDefect) {
     body: `${passedRuns}/${executed} scenario runs pass. Every other approved rule holds across 3 consecutive runs each, so the build is one app fix away from a release candidate.`,
   });
 }
-if (healedCount) {
+if (flakyRetries || healedCount) {
   insights.push({
     tone: 'amber',
-    title: 'Healing happened',
-    body: `${healedCount} spec(s) were healed within assertion freeze (${healedList.map(esc).join(', ')}). Coverage stayed honest, but a human should review the healed files before merge.`,
+    title: 'Flaky retries, healed',
+    body: totals.flakyNote
+      ? `${esc(totals.flakyNote)}. A human should still review the healed files before merge.`
+      : `${healedCount} spec(s) were healed within assertion freeze (${healedList.map(esc).join(', ')}). Coverage stayed honest, but a human should review the healed files before merge.`,
   });
 }
 if (isRelease) {
@@ -2943,9 +3204,9 @@ const donutOffset = (CIRC * (1 - passRate / 100)).toFixed(1);
 
 // outcome pie (passed / failed / blocked), svg arcs on a 120 viewbox
 const pieParts = [
-  { n: passedRuns, color: '#22c55e', label: 'passed' },
+  { n: passedClean, color: '#22c55e', label: 'passed' },
+  { n: flakyRetries, color: '#f59e0b', label: 'flaky, healed' },
   { n: failedRuns, color: '#ef4444', label: 'failed' },
-  { n: blocked, color: '#8ea0c0', label: 'blocked' },
 ].filter((p) => p.n > 0);
 function pieArcs(parts, total) {
   if (!total) return `<circle cx="60" cy="60" r="46" fill="none" stroke="#1b2743" stroke-width="26"/>`;
@@ -2974,13 +3235,18 @@ const insightBox = ({ tone, title, body }) => `
       </div>`;
 
 const specBar = (s) => {
-  const passW = s.pct;
-  const failW = s.failed > 0 ? 100 - s.pct : 0;
+  // Bars show the FINAL state; a healed first-window wobble is an explicit
+  // amber note on the scenario, not a red slice.
+  const passW = s.total ? Math.round((s.passedFinal / s.total) * 100) : 0;
+  const failW = s.failedFinal > 0 ? 100 - passW : 0;
+  const note = s.flakyRetries
+    ? ` <span style="color:${C.amber};">(${s.flakyRetries} flaky retr${s.flakyRetries === 1 ? 'y' : 'ies'}, healed)</span>`
+    : s.healed ? ` <span style="color:${C.amber};">(healed)</span>` : '';
   return `
       <div style="margin-top:9px;">
         <div style="display:flex;justify-content:space-between;gap:8px;">
-          <div style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(s.title)}${s.healed ? ` <span style="color:${C.amber};">(healed)</span>` : ''}</div>
-          <div style="font:800 12px -apple-system,Helvetica,Arial,sans-serif;color:${s.failed ? C.red : C.green};white-space:nowrap;">${s.passedCount}/${s.total}</div>
+          <div style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};">${esc(s.title)}${note}</div>
+          <div style="font:800 12px -apple-system,Helvetica,Arial,sans-serif;color:${s.failedFinal ? C.red : C.green};white-space:nowrap;">${s.passedFinal}/${s.total}</div>
         </div>
         <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:3px;background:#1b2743;">
           ${passW ? `<div class="bar-fill" style="width:${passW}%;background:${C.green};"></div>` : ''}
@@ -3070,7 +3336,7 @@ const html = `<!DOCTYPE html>
 
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <div style="font:800 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.4px;">QA FACTORY &middot; ${esc(TICKET)}</div>
-    <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};">run ${esc(runId)} &middot; ${esc(new Date().toISOString().slice(0, 10))}</div>
+    <div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.faint};">run ${esc(runId)} &middot; ${esc(new Date().toISOString().slice(0, 10))}${duration !== '—' ? ` &middot; ${esc(duration)}` : ''}</div>
   </div>
 
   <div class="hero" style="background:linear-gradient(135deg, ${verdictColor}22, ${verdictColor}0d);border:1px solid ${verdictColor};border-radius:12px;padding:12px 14px;margin-top:10px;">
@@ -3081,7 +3347,7 @@ const html = `<!DOCTYPE html>
       </div>
       <svg width="96" height="96" viewBox="0 0 120 120" style="flex:none;">
         <circle cx="60" cy="60" r="${R}" fill="none" stroke="#1b2743" stroke-width="11"/>
-        <circle class="donut-arc" style="--full:${CIRC};" cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.green}" stroke-width="11"
+        <circle class="donut-arc" style="--full:${CIRC};" cx="60" cy="60" r="${R}" fill="none" stroke="${passRate === 100 ? C.green : failedRuns ? C.red : C.amber}" stroke-width="11"
           stroke-dasharray="${CIRC}" stroke-dashoffset="${donutOffset}" stroke-linecap="round" transform="rotate(-90 60 60)"/>
         <text class="kpi-num" data-n="${passRate}" data-suf="%" x="60" y="58" text-anchor="middle" fill="${C.ink}" font-size="24" font-weight="800" font-family="-apple-system,Helvetica,Arial,sans-serif">${passRate}%</text>
         <text x="60" y="76" text-anchor="middle" fill="${C.mute}" font-size="10" font-weight="600" font-family="-apple-system,Helvetica,Arial,sans-serif">pass rate</text>
@@ -3094,8 +3360,8 @@ const html = `<!DOCTYPE html>
     ${kpi('TEST RUNS', executed, null, executed)}
     ${kpi('PASSED', passedRuns, C.green, passedRuns)}
     ${kpi('FAILED', failedRuns, failedRuns ? C.red : C.ink, failedRuns)}
+    ${kpi('FLAKY', flakyRetries, flakyRetries ? C.amber : C.ink, flakyRetries)}
     ${kpi('DEFECTS', BUG_KEY ? 1 : 0, BUG_KEY ? C.red : C.green, BUG_KEY ? 1 : 0)}
-    ${kpi('DURATION', duration, null, meta.duration_min || '', meta.duration_min ? 'm' : '')}
   </div>
 
   <div style="background:${C.panel};border:1px solid ${C.line};border-radius:10px;padding:10px 12px;margin-top:7px;display:flex;align-items:center;gap:14px;">
@@ -3106,6 +3372,7 @@ const html = `<!DOCTYPE html>
     <div>
       <div style="font:800 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};letter-spacing:1.2px;">OUTCOME SPLIT</div>
       ${pieParts.map((p) => `<div style="font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${C.ink};margin-top:3px;"><span style="color:${p.color};">&#9679;</span> ${p.label} ${p.n} (${Math.round((p.n / (executed || 1)) * 100)}%)</div>`).join('')}
+      ${flakyRetries ? `<div style="font:600 10px -apple-system,Helvetica,Arial,sans-serif;color:${C.mute};margin-top:4px;">final state ${passedRuns}/${executed} green</div>` : ''}
     </div>
   </div>
 
@@ -3208,7 +3475,7 @@ CREATE scripts/report-gif.cjs - captures the animated dashboard as a looping GIF
 //   WIDTH       - capture width in CSS px (default 390)
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const HTML_FILE = process.env.HTML_FILE || path.join('reports', 'dashboard-animated.html');
 const GIF_OUT = process.env.GIF_OUT || path.join('reports', 'dashboard.gif');
@@ -3251,8 +3518,16 @@ if (!fs.existsSync(HTML_FILE)) {
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 1).padStart(3, '0')}.png`));
   fs.copyFileSync(settled, path.join(frames, `frame-${String(framesCount + 2).padStart(3, '0')}.png`));
 
+  // A GIF-capable ffmpeg must be on PATH: the workflows install it (the
+  // ubuntu-26.04 runner image dropped it), and Playwright's bundled ffmpeg
+  // cannot encode GIF (no palettegen/paletteuse filters).
+  if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) {
+    console.error('ffmpeg not found on PATH. Install it (apt-get install ffmpeg); the Playwright-bundled ffmpeg cannot encode GIF.');
+    process.exit(2);
+  }
+  const ffmpeg = 'ffmpeg';
   fs.mkdirSync(path.dirname(GIF_OUT), { recursive: true });
-  execFileSync('ffmpeg', [
+  execFileSync(ffmpeg, [
     '-y', '-framerate', String(FPS), '-i', path.join(frames, 'frame-%03d.png'),
     '-vf', `fps=${FPS},scale=${WIDTH}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4`,
     '-loop', '0', GIF_OUT,
@@ -3385,24 +3660,35 @@ const defectBrIds = (() => {
   try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; }
 })();
 
+// Canonical totals: the same numbers the dashboard and Slack report show
+// (scripts/report-totals.cjs). First-window wobbles a RELEASE re-proved
+// green are reported as healed flaky retries, never as failures.
+const { computeTotals } = require('./report-totals.cjs');
+const totals = computeTotals(readJson(FLAKY_FILE, null), { isRelease });
+
 function loadSpecs() {
-  const data = readJson(FLAKY_FILE, null);
-  if (!data) return [];
-  return (data.specs || []).map((s) => {
-    const healed = healedList.some((h) => s.file.endsWith(h));
-    const key = s.verdict === 'deterministic' ? 'fail' : s.verdict === 'flaky' || healed ? 'flaky' : 'pass';
-    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
-    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
-    return { title, passedCount: s.passedCount, total: s.total, pct: s.total ? Math.round((s.passedCount / s.total) * 100) : 0, color: COLORS[key], healed, brIds };
+  return totals.specs.map((s) => {
+    const healed = s.healed || healedList.some((h) => s.file.endsWith(h));
+    const key = s.failedFinal > 0 ? 'fail' : healed ? 'flaky' : 'pass';
+    return {
+      title: s.title, file: s.file,
+      passedCount: s.passedFinal, passedFirst: s.passedFirst,
+      flakyRetries: s.flakyRetries, failedFinal: s.failedFinal,
+      total: s.total,
+      pct: s.total ? Math.round((s.passedFinal / s.total) * 100) : 0,
+      color: COLORS[key], healed, brIds: s.brIds,
+    };
   });
 }
 const specs = loadSpecs();
 
-const executed = specs.reduce((n, s) => n + s.total, 0);
-const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
-const failedRuns = executed - passedRuns;
-const blocked = 0;
-const passRate = executed ? Math.round((passedRuns / executed) * 100) : 0;
+const executed = totals.executed;
+const passedRuns = totals.passedFinal;
+const passedClean = totals.passedClean;
+const failedRuns = totals.failedFinal;
+const flakyRetries = totals.flakyRetries;
+const blocked = totals.blocked;
+const passRate = totals.passRate;
 const healed = specs.filter((s) => s.healed).length;
 const failedSpecs = specs.filter((s) => s.color === COLORS.fail);
 const flakySpecs = specs.filter((s) => s.color === COLORS.flaky);
@@ -3425,9 +3711,13 @@ const dashboardGif = (() => {
   if (!GIF_FILE || !fs.existsSync(GIF_FILE)) return null;
   try { return fs.readFileSync(GIF_FILE); } catch { return null; }
 })();
-const dashboardSection = dashboardGif || dashboardPng ? `
+// Exactly one inline dashboard image. RENDER_ONLY renders (for a manual
+// mailbox send) reference cid:dashboard.gif even without local bytes: the
+// sender attaches the GIF with that Content-ID at send time.
+const dashboardCid = dashboardGif || (!dashboardPng && RENDER_TARGET) ? 'dashboard.gif' : 'dashboard.png';
+const dashboardSection = dashboardGif || dashboardPng || RENDER_TARGET ? `
         <tr><td style="padding:14px 24px 0 24px;">
-          <img src="cid:${dashboardGif ? 'dashboard.gif' : 'dashboard.png'}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
+          <img src="cid:${dashboardCid}" width="552" style="width:100%;max-width:552px;border-radius:10px;border:1px solid #e5e7eb;" alt="Run dashboard">${ALLURE_URL || DASH_URL ? `
           <div style="padding-top:6px;font:600 12px -apple-system,Helvetica,Arial,sans-serif;">${ALLURE_URL ? `<a href="${esc(ALLURE_URL)}" style="color:${COLORS.info};">Interactive Allure report (per-step screenshots, history)</a>` : ''}${ALLURE_URL && DASH_URL ? ' &middot; ' : ''}${DASH_URL ? `<a href="${esc(DASH_URL)}" style="color:${COLORS.info};">Animated dashboard</a>` : ''}</div>` : ''}
         </td></tr>` : '';
 
@@ -3450,24 +3740,30 @@ const section = (title, body) => `
 const seg = (w, color, first, last, h) => w <= 0 ? '' : `<td width="${w}%" height="${h || 10}" bgcolor="${color}" style="background-color:${color};${first && last ? 'border-radius:5px;' : first ? 'border-radius:5px 0 0 5px;' : last ? 'border-radius:0 5px 5px 0;' : ''}font-size:0;line-height:0;">&nbsp;</td>`;
 
 function barRow(spec) {
-  const failed = spec.total - spec.passedCount;
-  const passW = spec.pct;
-  const failW = failed > 0 ? 100 - spec.pct : 0;
-  const trackW = 100 - passW - failW;
+  // Segments: clean passes (green), healed first-window flaky retries
+  // (amber, explicit), final failures (red). Counts show the final state.
+  const cleanW = spec.total ? Math.round(((spec.passedFirst) / spec.total) * 100) : 0;
+  const flakyW = spec.total ? Math.round((spec.flakyRetries / spec.total) * 100) : 0;
+  const failW = spec.failedFinal > 0 ? Math.max(0, 100 - cleanW - flakyW) : 0;
+  const trackW = Math.max(0, 100 - cleanW - flakyW - failW);
+  const note = spec.flakyRetries
+    ? ` <span style="color:${COLORS.flaky};">(${spec.flakyRetries} flaky retr${spec.flakyRetries === 1 ? 'y' : 'ies'}, healed)</span>`
+    : spec.healed ? ` <span style="color:${COLORS.flaky};">(healed)</span>` : '';
   return `
               <tr>
                 <td style="padding:8px 0 0 0;font:600 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">
-                  ${esc(spec.title)}${spec.healed ? ` <span style="color:${COLORS.flaky};">(healed)</span>` : ''}
+                  ${esc(spec.title)}${note}
                 </td>
-                <td align="right" style="padding:8px 0 0 0;font:700 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${spec.passedCount}/${spec.total}</td>
+                <td align="right" style="padding:8px 0 0 0;font:700 13px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.ink};">${spec.passedCount}/${spec.total} final</td>
               </tr>
               <tr>
                 <td colspan="2" style="padding:3px 0 5px 0;">
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
                     <tr>
-                      ${seg(passW, COLORS.pass, true, failW === 0 && trackW === 0)}
-                      ${seg(failW, COLORS.fail, passW === 0, trackW === 0)}
-                      ${seg(trackW, COLORS.track, passW === 0 && failW === 0, true)}
+                      ${seg(cleanW, COLORS.pass, true, flakyW === 0 && failW === 0 && trackW === 0)}
+                      ${seg(flakyW, COLORS.flaky, cleanW === 0, failW === 0 && trackW === 0)}
+                      ${seg(failW, COLORS.fail, cleanW === 0 && flakyW === 0, trackW === 0)}
+                      ${seg(trackW, COLORS.track, cleanW === 0 && flakyW === 0 && failW === 0, true)}
                     </tr>
                   </table>
                 </td>
@@ -3544,7 +3840,7 @@ const roleStrip = `
             ${roleLine('DIRECTOR / MGR', '#6366f1', `<b>${esc(verdict)}</b>, ${esc(quality.risk.toLowerCase())} risk. ${esc(decisionBody)} Sign-off: product owner (section 11).`)}
             ${roleLine('PRODUCT OWNER', '#0e7490', `Business rules: ${passingBr}/${brCoverage.length || 0} passing${defectBrIds.length ? `, <b style="color:${COLORS.fail};">${esc(defectBrIds.join(', '))} failing</b>` : ''}. ${isRelease ? 'The acceptance-criteria basis is met; release advised.' : 'Release held until the failing rule is fixed (sections 5 and 10).'}`)}
             ${roleLine('DEVELOPER', '#b45309', appDefect ? `Deterministic failure in &quot;${esc((failedSpecs[0] || {}).title || 'see summary')}&quot; (${esc(defectBrIds.join(', '))}). Bug ${BUG_KEY ? `<a href="${esc(JIRA_BASE_URL || '')}/browse/${esc(BUG_KEY)}" style="color:${COLORS.info};">${esc(BUG_KEY)}</a>` : 'filed'}. Step-by-step evidence and trace: ${evidenceLink}.` : healed ? `No failing assertions. ${healed} spec(s) were healed within assertion freeze and need human review (section 10).` : 'No failing assertions in this run; nothing to fix.')}
-            ${roleLine('TESTER', '#15803d', `${passedRuns}/${executed} scenario runs passed, ${failedRuns} failed, ${blocked} blocked across ${specs.length} scenarios; ${BUG_KEY ? '1 defect filed' : 'no defects'}. Per-scenario steps, screenshots and run history: ${evidenceLink}.`)}
+            ${roleLine('TESTER', '#15803d', `${passedRuns}/${executed} scenario runs passed in the final state, ${failedRuns} failed, ${blocked} blocked across ${specs.length} scenarios${flakyRetries ? `; ${esc(totals.flakyNote)}` : ''}; ${BUG_KEY ? '1 defect filed' : 'no defects'}. Per-scenario steps, screenshots and run history: ${evidenceLink}.`)}
           </table>
         </td></tr>`;
 
@@ -3567,14 +3863,16 @@ const light = (name, color, active) => `
 const characteristics = [
   {
     name: 'Functional correctness',
-    note: `${passedRuns}/${executed} scenario runs pass the approved business rules`,
+    note: `${passedRuns}/${executed} scenario runs pass the approved business rules${flakyRetries ? ' in the final state' : ''}`,
     ok: failedRuns === 0,
     assessed: true,
   },
   {
     name: 'Reliability',
-    note: 'every scenario must pass 3 consecutive runs (flaky check)',
-    ok: failedSpecs.length === 0 && flakySpecs.length === 0,
+    note: flakyRetries
+      ? `every scenario passes 3 consecutive runs in the final state; ${totals.flakyNote}`
+      : 'every scenario must pass 3 consecutive runs (flaky check)',
+    ok: failedRuns === 0,
     assessed: true,
   },
   {
@@ -3622,20 +3920,21 @@ const stackedBar = executed ? `
             <tr>
               <td style="padding:4px 0 6px 0;">
                 <span style="font:800 26px -apple-system,Helvetica,Arial,sans-serif;color:${passRate === 100 ? COLORS.pass : COLORS.fail};">${passRate}%</span>
-                <span style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};"> pass rate over ${executed} scenario runs</span>
+                <span style="font:600 12px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};"> pass rate (final state) over ${executed} scenario runs</span>
               </td>
             </tr>
             <tr><td>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
                 <tr>
-                  ${seg(passedRuns ? Math.round((passedRuns / executed) * 100) : 0, COLORS.pass, true, failedRuns === 0, 14)}
-                  ${seg(failedRuns ? 100 - Math.round((passedRuns / executed) * 100) : 0, COLORS.fail, passedRuns === 0, true, 14)}
+                  ${seg(passedClean ? Math.round((passedClean / executed) * 100) : 0, COLORS.pass, true, flakyRetries === 0 && failedRuns === 0, 14)}
+                  ${seg(flakyRetries ? Math.round((flakyRetries / executed) * 100) : 0, COLORS.flaky, passedClean === 0, failedRuns === 0, 14)}
+                  ${seg(failedRuns ? Math.max(0, 100 - Math.round((passedClean / executed) * 100) - Math.round((flakyRetries / executed) * 100)) : 0, COLORS.fail, passedClean === 0 && flakyRetries === 0, true, 14)}
                 </tr>
               </table>
             </td></tr>
             <tr>
               <td style="padding:4px 0 0 0;font:600 11px -apple-system,Helvetica,Arial,sans-serif;color:${COLORS.mute};">
-                ${dot(COLORS.pass)} passed ${passedRuns} &nbsp; ${dot(COLORS.fail)} failed ${failedRuns} &nbsp; ${dot(COLORS.skip)} blocked ${blocked}
+                ${dot(COLORS.pass)} passed ${passedClean} &nbsp; ${flakyRetries ? `${dot(COLORS.flaky)} flaky, healed ${flakyRetries} &nbsp; ` : ''}${dot(COLORS.fail)} failed ${failedRuns} &nbsp; ${dot(COLORS.skip)} blocked ${blocked}
               </td>
             </tr>
           </table>` : '<i>No scenario data available; see the text summary below.</i>';
@@ -3646,10 +3945,11 @@ const resultsSection = `
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
             ${specs.map(barRow).join('\n')}
             ${resultsRow('Executed test runs', String(executed), false)}
-            ${resultsRow('Passed', String(passedRuns), false)}
-            ${resultsRow('Failed', String(failedRuns), false)}
+            ${resultsRow('Passed (final state)', String(passedRuns), false)}
+            ${resultsRow('Failed (final state)', String(failedRuns), false)}
+            ${resultsRow('Flaky retries (healed)', String(flakyRetries), false)}
             ${resultsRow('Blocked', String(blocked), false)}
-            ${resultsRow(`Pass rate (${specs.length} scenarios)`, `${passRate}%`, true)}
+            ${resultsRow(`Pass rate, final state (${specs.length} scenarios)`, `${passRate}%`, true)}
           </table>
         </td></tr>`;
 
@@ -3778,8 +4078,12 @@ if (skippedStages.length && !isRelease) {
   ]);
 }
 if (healed) {
+  const healedNames = [...new Set([
+    ...totals.flakySpecs.map((s) => `'${s.title}'`),
+    ...healedList,
+  ])];
   risks.push([
-    `Healed specs (${healedList.map(esc).join(', ')}) may hide real failures`,
+    `Healed specs (${healedNames.map(esc).join(', ')}) may hide real failures`,
     'Assertions were frozen; human review required before merge',
   ]);
 }
@@ -3942,7 +4246,9 @@ const {
   DASHBOARD_FILE, GIF_FILE,
 } = process.env;
 
-if (!SLACK_BOT_TOKEN && !SLACK_WEBHOOK_URL) {
+// SLACK_DRYRUN=1 prints the exact message JSON instead of posting: local
+// verification of the canonical numbers without touching the channel.
+if (process.env.SLACK_DRYRUN !== '1' && !SLACK_BOT_TOKEN && !SLACK_WEBHOOK_URL) {
   console.log('No SLACK_BOT_TOKEN or SLACK_WEBHOOK_URL set; skipping the Slack report.');
   process.exit(0);
 }
@@ -3957,16 +4263,23 @@ const readJson = (file, fallback) => {
   if (!file || !fs.existsSync(file)) return fallback;
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
 };
-const specs = (readJson(FLAKY_FILE, {}) || {}).specs || [];
-const executed = specs.reduce((n, s) => n + s.total, 0);
-const passedRuns = specs.reduce((n, s) => n + s.passedCount, 0);
-const failedRuns = executed - passedRuns;
-const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
-const brIds = [...new Set(specs.flatMap((s) => (s.tests || []).flatMap((t) => t.brIds || [])))];
-const failingBr = brIds.filter((b) => defectBrIds.includes(b));
 
 const verdict = DECISION.split(':')[0].trim().toUpperCase();
 const isRelease = verdict === 'RELEASE';
+
+// Canonical totals: the same numbers the dashboard and email show
+// (scripts/report-totals.cjs). First-window wobbles a RELEASE re-proved
+// green are reported as healed flaky retries, never as failures.
+const { computeTotals } = require('./report-totals.cjs');
+const totals = computeTotals(readJson(FLAKY_FILE, null), { isRelease });
+const specs = totals.specs;
+const executed = totals.executed;
+const passedRuns = totals.passedFinal;
+const failedRuns = totals.failedFinal;
+const flakyRetries = totals.flakyRetries;
+const defectBrIds = (() => { try { return JSON.parse(DEFECT_BRIDS || '[]'); } catch { return []; } })();
+const brIds = [...new Set(specs.flatMap((s) => s.brIds || []))];
+const failingBr = brIds.filter((b) => defectBrIds.includes(b));
 const emoji = isRelease ? ':white_check_mark:' : ':no_entry:';
 const decisionBody = DECISION.replace(/^\s*(RELEASE|HOLD)\s*:?\s*/i, '');
 const runId = (RUN_URL.match(/runs\/(\d+)/) || [])[1] || RUN_URL;
@@ -3979,7 +4292,7 @@ const roleLines = [
   `:bar_chart: *Director / manager* — *${verdict}*. ${decisionBody}`,
   `:clipboard: *Product owner* — business rules ${brIds.length - failingBr.length}/${brIds.length} passing${failingBr.length ? `, *${failingBr.join(', ')} failing*` : ''}.`,
   `:wrench: *Developer* — ${BUG_KEY ? `bug *${BUG_KEY}* filed for ${defectBrIds.join(', ') || 'a failing rule'}; per-step evidence and trace in the Allure report.` : 'no failing assertions in this run.'}`,
-  `:mag: *Tester* — ${passedRuns}/${executed} runs passed, ${failedRuns} failed across ${specs.length} scenarios; ${BUG_KEY ? '1 defect' : 'no defects'}. Steps and screenshots: Allure.`,
+  `:mag: *Tester* — ${passedRuns}/${executed} runs passed in the final state, ${failedRuns} failed across ${specs.length} scenarios${flakyRetries ? `; ${totals.flakyNote}` : ''}; ${BUG_KEY ? '1 defect' : 'no defects'}. Steps and screenshots: Allure.`,
 ];
 
 const linkLine = [
@@ -3995,7 +4308,7 @@ function blocks(imageUrl) {
     { type: 'section', text: { type: 'mrkdwn', text: `*${TICKET}${TICKET_TITLE ? ` — ${TICKET_TITLE}` : ''}*\n${decisionBody}` } },
   ];
   if (imageUrl) {
-    out.push({ type: 'image', image_url: imageUrl, alt_text: `Dashboard: ${verdict}, ${passedRuns}/${executed} passed` });
+    out.push({ type: 'image', image_url: imageUrl, alt_text: `Dashboard: ${verdict}, ${passedRuns}/${executed} passed in the final state` });
   }
   out.push(
     { type: 'section', text: { type: 'mrkdwn', text: roleLines.join('\n') } },
@@ -4053,7 +4366,10 @@ async function postWithWebhook() {
   return 'webhook';
 }
 
-(async () => {
+if (process.env.SLACK_DRYRUN === '1') {
+  const site0 = (SITE_URL || '').replace(/\/$/, '');
+  console.log(JSON.stringify(blocks(site0 ? `${site0}/dashboard.gif` : ''), null, 2));
+} else (async () => {
   try {
     const how = SLACK_BOT_TOKEN ? await postWithBotToken() : await postWithWebhook();
     console.log(`Slack report posted via ${how}.`);
