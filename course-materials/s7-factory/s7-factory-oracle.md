@@ -1321,7 +1321,124 @@ console.log(JSON.stringify(result, null, 2));
 process.exit(failed.length ? 1 : 0);
 ```
 
-Check 9: `node --check scripts/flaky-check.cjs && node --check scripts/classify-run.cjs` both pass.
+CREATE scripts/lint-specs.cjs - the structural lint the generation acceptance gate
+runs on the specs the generator wrote. It fails the run on the inversion class
+from run 46604178872 (a refusal spec that passed on the defective app and would
+have failed on the fixed one): no expect() in finally blocks or lifecycle hooks,
+and no test.use() switching trace, screenshot or video evidence off:
+
+`scripts/lint-specs.cjs` - full contents:
+
+```javascript
+#!/usr/bin/env node
+// lint-specs.cjs - structural lint for generated specs.
+//
+// Catches the inversion class from run 46604178872: a "refusal" spec that
+// passed on the defective app and would have failed on the fixed one, because
+// its cleanup asserted that the forbidden action succeeded.
+//
+// Binary checks (any hit fails the run):
+//   1. No expect(...) inside a finally { } block. Cleanup must tolerate
+//      refusal (accept 2xx/4xx or use a privileged role); an assertion in
+//      cleanup turns teardown into an unreviewed test of the app's behavior.
+//   2. No expect(...) inside test.afterEach / test.afterAll / test.beforeEach /
+//      test.beforeAll hooks, for the same reason.
+//   3. No test.use({ trace/screenshot/video: 'off' }). Evidence policy belongs
+//      to the factory config (full capture under ALLURE_RESULTS_DIR); a spec
+//      that switches it off strips the Allure report of its screenshots.
+//
+// Usage: node scripts/lint-specs.cjs [dir]   (default: tests)
+
+const fs = require('fs');
+const path = require('path');
+
+const root = process.argv[2] || 'tests';
+const violations = [];
+
+function* specFiles(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) yield* specFiles(full);
+    else if (/\.spec\.ts$/.test(entry.name)) yield full;
+  }
+}
+
+// Strip line and block comments so matches reflect code, not prose.
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length))
+    .replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));
+}
+
+// Return [start, end) index pairs for the body of every `finally { ... }`
+// block and every test.<hook>(async () => { ... }) hook body.
+function guardedBodies(src) {
+  const bodies = [];
+  const openers = [
+    { re: /\bfinally\s*\{/g },
+    { re: /\btest\.(?:afterEach|afterAll|beforeEach|beforeAll)\s*\(\s*(?:async\s*)?(?:\(\s*\{?[^{}]*\}?\s*\)|[a-zA-Z_$][\w$]*)\s*=>\s*\{/g },
+  ];
+  for (const { re } of openers) {
+    let m;
+    while ((m = re.exec(src))) {
+      const openBrace = src.indexOf('{', m.index + m[0].length - 1);
+      let depth = 0;
+      let i = openBrace;
+      for (; i < src.length; i++) {
+        if (src[i] === '{') depth++;
+        else if (src[i] === '}') {
+          depth--;
+          if (depth === 0) break;
+        }
+      }
+      bodies.push([openBrace + 1, i]);
+      re.lastIndex = i + 1;
+    }
+  }
+  return bodies;
+}
+
+function lineOf(src, idx) {
+  return src.slice(0, idx).split('\n').length;
+}
+
+let scanned = 0;
+for (const file of specFiles(root)) {
+  scanned++;
+  const raw = fs.readFileSync(file, 'utf8');
+  const src = stripComments(raw);
+  const evidenceOff = src.match(/\btest\.use\s*\(\s*\{[^}]*\b(?:trace|screenshot|video)\s*:\s*['"]off['"]/);
+  if (evidenceOff) {
+    violations.push(
+      `${file}:${lineOf(src, evidenceOff.index)} - test.use() switches trace/screenshot/video off. ` +
+        'Evidence policy belongs to the factory config; remove the override.'
+    );
+  }
+  for (const [start, end] of guardedBodies(src)) {
+    const body = src.slice(start, end);
+    const hit = body.search(/\bexpect\s*\(/);
+    if (hit !== -1) {
+      violations.push(
+        `${file}:${lineOf(src, start + hit)} - expect() inside cleanup (finally/hook). ` +
+          'Cleanup must tolerate refusal, never assert.'
+      );
+    }
+  }
+}
+
+if (violations.length) {
+  console.error('Spec lint failed:');
+  for (const v of violations) console.error('  ' + v);
+  console.error(
+    '\nAssertions belong to the scenario. Move this check into the test body, ' +
+      'or make cleanup accept refusal (any 2xx/4xx) without expect().'
+  );
+  process.exit(1);
+}
+console.log(`Spec lint: ${scanned} spec(s) clean.`);
+```
+
+Check 9: `node --check scripts/flaky-check.cjs && node --check scripts/classify-run.cjs && node --check scripts/lint-specs.cjs` all pass.
 
 ## Part 10 - scripts/drift-check.cjs: the nightly comparer
 
@@ -2904,6 +3021,208 @@ if (allure) {
 ```
 
 with `trace`, `screenshot` and `video` switching from retain-on-failure to 'on' when `allure` is true, so passing tests keep their evidence too.
+
+CREATE scripts/report-inputs.cjs - rebuilds reports/flaky.json from the run's
+Allure results when the original is missing (the Playwright HTML reporter wipes
+reports/ when it writes its own report; this script is the report job's safety
+net):
+
+`scripts/report-inputs.cjs` - full contents:
+
+```javascript
+#!/usr/bin/env node
+// Rebuild reports/flaky.json from a run's Allure results when the original
+// is missing (the Playwright HTML reporter wipes reports/ when it writes its
+// own report; the agent job re-copies after the loop, and this script is the
+// report job's safety net, e.g. for evidence uploaded before that fix).
+//
+// Reconstruction rules (matching flaky-check.cjs's output shape):
+// - one entry per generated spec: a spec whose tests were run repeatedly
+//   (the flaky check's --repeat-each=3; the later full-suite loop adds one
+//   more result per test, so generated tests have more results than the
+//   seed/smoke suite's one);
+// - the flaky-check window is the FIRST repeat window chronologically
+//   (results sorted by start, the first `window` runs per test);
+// - BR-IDs come from the spec file's header comment (`BR-IDs: BR-...`).
+//
+// Usage: node scripts/report-inputs.cjs [resultsDir] [testsDir]
+// No-op when reports/flaky.json already exists.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const resultsDir = process.argv[2] || 'allure-results';
+const testsDir = process.argv[3] || 'tests';
+const outFile = path.join('reports', 'flaky.json');
+const WINDOW = 3; // flaky-check's --repeat-each
+
+if (fs.existsSync(outFile)) {
+  console.log('reports/flaky.json present; nothing to rebuild.');
+  process.exit(0);
+}
+if (!fs.existsSync(resultsDir)) {
+  console.log(`No ${resultsDir}/; cannot rebuild reports/flaky.json.`);
+  process.exit(0);
+}
+
+// Map every test title to its spec file's BR-IDs.
+const brIdsByFile = {};
+(function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else if (/\.spec\.ts$/.test(entry.name)) {
+      const head = fs.readFileSync(full, 'utf8').slice(0, 600);
+      const m = head.match(/BR-IDs?:\s*([A-Z0-9,\s.-]+)/i);
+      const ids = m ? [...m[1].matchAll(/BR-[A-Z]+-\d+/g)].map((x) => x[0]) : [];
+      if (ids.length) brIdsByFile[path.basename(full)] = ids;
+    }
+  }
+})(testsDir);
+
+// Group Allure results by spec file, then by test title.
+const byFile = new Map();
+for (const name of fs.readdirSync(resultsDir)) {
+  if (!name.endsWith('-result.json')) continue;
+  let r;
+  try { r = JSON.parse(fs.readFileSync(path.join(resultsDir, name), 'utf8')); } catch { continue; }
+  const fileLabel = (r.labels || []).find((l) => l.name === 'package' || l.name === 'titlePath');
+  if (!fileLabel) continue;
+  // package is the dot-joined path ("repo.booking.<file>.spec.ts"),
+  // titlePath is " > project > dir/<file>.spec.ts > suite".
+  const m = fileLabel.value.match(/([\w-]+\.spec\.ts)$/);
+  if (!m) continue;
+  const file = m[1];
+  if (!byFile.has(file)) byFile.set(file, new Map());
+  const byTitle = byFile.get(file);
+  if (!byTitle.has(r.name)) byTitle.set(r.name, []);
+  byTitle.get(r.name).push({ status: r.status, start: r.start || 0 });
+}
+
+const specs = [];
+for (const [file, byTitle] of [...byFile.entries()].sort()) {
+  const base = path.basename(file);
+  const brIds = brIdsByFile[base];
+  if (!brIds) continue; // seed/smoke suite: no BR-IDs, not a generated spec
+  const tests = [];
+  let passedCount = 0;
+  let total = 0;
+  let repeated = false;
+  for (const [title, runs] of byTitle.entries()) {
+    runs.sort((a, b) => a.start - b.start);
+    if (runs.length > 1) repeated = true;
+    const window = runs.slice(0, WINDOW);
+    total += window.length;
+    passedCount += window.filter((r) => r.status === 'passed').length;
+    tests.push({ title, brIds });
+  }
+  if (!repeated) continue; // ran once: the full-suite loop, not the flaky check
+  specs.push({
+    file: path.join(testsDir, file),
+    passedCount,
+    total,
+    verdict: passedCount === total ? 'passed' : 'failed',
+    tests,
+  });
+}
+
+if (!specs.length) {
+  console.log('No repeated, BR-tagged specs found in the Allure results; leaving reports/flaky.json absent.');
+  process.exit(0);
+}
+fs.mkdirSync('reports', { recursive: true });
+fs.writeFileSync(outFile, JSON.stringify({ specs }, null, 2) + '\n');
+const total = specs.reduce((n, s) => n + s.total, 0);
+const passed = specs.reduce((n, s) => n + s.passedCount, 0);
+console.log(`Rebuilt reports/flaky.json from ${resultsDir}: ${specs.length} specs, ${passed}/${total} runs passed.`);
+```
+
+CREATE scripts/report-totals.cjs - the canonical final-state totals every
+stakeholder channel renders, computed once and consumed by the dashboard, the
+email and the Slack card so the three can never disagree. The flaky report
+records the first repeat window; a RELEASE verdict proves the final state of
+every scenario is green, and the totals say both explicitly:
+
+`scripts/report-totals.cjs` - full contents:
+
+```javascript
+// Canonical run totals for every stakeholder channel (dashboard, email,
+// Slack). One truth, computed once, consumed everywhere.
+//
+// The flaky gate's report (reports/flaky.json) records the FIRST repeat
+// window: a spec that wobbled once and was then healed keeps its 2/3 there.
+// Meanwhile a RELEASE verdict is only reachable when the whole ladder
+// (heal -> full suite -> UAT -> prod-sim) finished green, which proves the
+// FINAL state of every scenario is green. Showing the first window raw on a
+// RELEASE made the dashboard read 94% / 1 failed (red) while the suite was
+// 18/18 (run 46628160586) - three channels, three truths.
+//
+// Canonical semantics:
+// - executed: every scenario run in the flaky gate window (e.g. 18).
+// - final state: RELEASE -> every run counts as passing (the ladder is the
+//   proof); HOLD -> the first window stands (deterministic defects stay red).
+// - flaky retries: first-window failures a RELEASE later proved green. They
+//   are reported EXPLICITLY (amber, named, "healed") - never hidden, never
+//   counted as failures.
+// - pass rate: final state (passedFinal / executed). On RELEASE that is
+//   100%, so the pass-rate ring can never be red under a RELEASE verdict.
+//
+// Usage: const { computeTotals } = require('./report-totals.cjs');
+//   const totals = computeTotals(flakyJson, { isRelease });
+//
+// Returns {
+//   specs: [{ file, title, brIds, total, passedFirst, flakyRetries,
+//             passedFinal, failedFinal, healed }],
+//   executed, passedClean, passedFinal, failedFinal, flakyRetries, passRate,
+//   blocked, flakySpecs, flakyNote,
+// }
+function computeTotals(data, { isRelease } = {}) {
+  const specs = ((data && data.specs) || []).map((s) => {
+    const title = (s.tests && s.tests[0] && s.tests[0].title) || s.file;
+    const brIds = [...new Set((s.tests || []).flatMap((t) => t.brIds || []))];
+    const passedFirst = s.passedCount || 0;
+    const total = s.total || 0;
+    // A RELEASE proves the wobble was healed and re-proven green; a HOLD
+    // leaves the raw first window as the final state.
+    const flakyRetries = isRelease ? total - passedFirst : 0;
+    const passedFinal = passedFirst + flakyRetries;
+    return {
+      file: s.file,
+      title,
+      brIds,
+      total,
+      passedFirst,
+      flakyRetries,
+      passedFinal,
+      failedFinal: total - passedFinal,
+      healed: flakyRetries > 0,
+    };
+  });
+  const executed = specs.reduce((n, s) => n + s.total, 0);
+  const passedClean = specs.reduce((n, s) => n + s.passedFirst, 0);
+  const passedFinal = specs.reduce((n, s) => n + s.passedFinal, 0);
+  const failedFinal = executed - passedFinal;
+  const flakyRetries = specs.reduce((n, s) => n + s.flakyRetries, 0);
+  const passRate = executed ? Math.round((passedFinal / executed) * 100) : 0;
+  const flakySpecs = specs.filter((s) => s.healed);
+  const flakyNote = flakyRetries
+    ? `${flakyRetries} first-window flaky retr${flakyRetries === 1 ? 'y' : 'ies'} in ${flakySpecs.map((s) => `'${s.title}'`).join(', ')}, healed (assertions frozen); final state ${passedFinal}/${executed} green`
+    : '';
+  return {
+    specs,
+    executed,
+    passedClean,
+    passedFinal,
+    failedFinal,
+    flakyRetries,
+    passRate,
+    blocked: 0, // the factory blocks nothing: every scenario runs
+    flakySpecs,
+    flakyNote,
+  };
+}
+
+module.exports = { computeTotals };
+```
 
 CREATE scripts/report-context.cjs - collects the run context the email and dashboard need: stage timeline and run duration from the GitHub jobs API, the trend from recent factory runs, and the filed bug from Jira. Writes reports/timeline.json, trend.json, bug.json and meta.json; every lookup fails soft so a missing piece never breaks the report.
 
