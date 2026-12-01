@@ -116,9 +116,9 @@ jobs:
     permissions:
       contents: write
     outputs:
-      status: ${{ steps.loop.outputs.status }}
-      app_defect: ${{ steps.loop.outputs.app_defect }}
-      defect_brids: ${{ steps.loop.outputs.defect_brids }}
+      status: ${{ steps.loop.outputs.status || steps.flaky.outputs.status }}
+      app_defect: ${{ steps.loop.outputs.app_defect || steps.flaky.outputs.app_defect }}
+      defect_brids: ${{ steps.loop.outputs.defect_brids || steps.flaky.outputs.defect_brids }}
       healed_files: ${{ steps.loop.outputs.healed_files }}
       pushed: ${{ steps.push.outputs.pushed }}
     steps:
@@ -251,13 +251,69 @@ jobs:
           npm run phi:scan
           npm run trace
       - name: Flaky check (new tests pass 3 times in a row)
+        id: flaky
+        continue-on-error: true
         # Bounded: run 46531730662 sat here 39 minutes on generated specs that
         # wait on the real clock, and died to the 60-minute job timeout with
         # the run cancelled. Fail with evidence instead.
         timeout-minutes: 25
-        run: node scripts/flaky-check.cjs
+        run: |
+          set -uo pipefail
+          node scripts/flaky-check.cjs --out "$RUNNER_TEMP/flaky.json"; RC=$?
+          echo "rc=$RC" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/flaky.json" ]; then
+            echo "app_defect=$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
+            echo "defect_brids=$(jq -c .defectBrIds "$RUNNER_TEMP/flaky.json")" >> "$GITHUB_OUTPUT"
+            if [ "$(jq -r .appDefect "$RUNNER_TEMP/flaky.json")" = "true" ]; then
+              # A BR-ID assertion failed 3/3: an app defect, reported via the
+              # report job's defect path (Bug ticket), never healed.
+              echo "status=app-defect" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          exit "$RC"
+      - name: Heal flaky specs (one round, assertions frozen)
+        id: healflaky
+        if: steps.flaky.outcome == 'failure' && steps.flaky.outputs.rc == '1' && steps.flaky.outputs.status != 'app-defect'
+        timeout-minutes: 20
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/flaky.json"
+          SPECS=$(jq -r '.failures[]' "$OUT")
+          [ -n "$SPECS" ] || { echo "No failing specs recorded; nothing to heal."; exit 1; }
+          echo "One healer round on: $SPECS"
+          sed -e "s/__TICKET__/${{ needs.intake.outputs.ticket }}/g" .codex/prompts/healer.md > "$RUNNER_TEMP/healer-flaky.md"
+          {
+            cat "$RUNNER_TEMP/healer-flaky.md"
+            echo
+            echo "Context for this round: these specs fail INTERMITTENTLY (they do not pass 3 consecutive runs). Make them robust WITHOUT changing any assertion: no expect(...) line may be added, removed or edited. Stabilize waits, locators (role/text/label/test-id only) and test data setup."
+            echo
+            echo "Failing specs:"
+            jq -r '.failures[]' "$OUT"
+          } > "$RUNNER_TEMP/healer-flaky-full.md"
+          codex exec --trust --ephemeral --skip-git-repo-check -s workspace-write \
+            -m "${{ vars.CODEX_MODEL || 'gpt-5.1-codex-mini' }}" \
+            -c model_reasoning_effort='"low"' \
+            "$(cat "$RUNNER_TEMP/healer-flaky-full.md")" || { echo "Healer run failed"; exit 1; }
+          if ! npm run verify:agents; then
+            echo "Healer diff guard rejected the edits"
+            git checkout -- tests/
+            exit 1
+          fi
+          # Assertion freeze: no expect(...) line may be added, removed or edited.
+          if git diff -- tests/ | grep -E '^[-+][^-+]' | grep -q 'expect('; then
+            echo "Healer changed an assertion line; reverting"
+            git checkout -- tests/
+            exit 1
+          fi
+          git add tests/
+          git commit -m "heal: stabilize flaky specs (assertions unchanged)"
+          # One re-check of the previously failing specs; no second round.
+          node scripts/flaky-check.cjs --only $SPECS --out "$RUNNER_TEMP/flaky2.json"
       - name: Test loop with healer (max 3 rounds)
         id: loop
+        if: steps.flaky.outputs.status != 'app-defect'
         timeout-minutes: 30
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
