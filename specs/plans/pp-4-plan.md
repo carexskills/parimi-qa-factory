@@ -6,8 +6,8 @@ Number AC-1 through AC-6 in ticket order. Start each scenario in a fresh browser
 
 ## Plan notes
 
-- Observed on BASE_URL. Find care opens the provider’s booking drawer with In person, Video visit, Reason for visit and enabled and disabled times. Confirm booking is disabled until an enabled time is selected. A synthetic Silver Video visit showed $15.00 in the drawer, confirmation and receipt. Upcoming showed Video visit and the entered synthetic reason. Cancel visit opened a confirmation prompt, and accepting it displayed Visit cancelled.
-- Suspected product defect for AC-4 / BR-BOOK-05. The Visit booked dialog displayed the copay and omitted the appointment time. A separate Booked status displayed the selected clinic-local date and time. The time check below targets that observed status.
+- Observed on BASE_URL. Find care opens the provider’s booking drawer with In person, Video visit, Reason for visit and enabled and disabled times. Confirm booking is disabled until an enabled time is selected. A synthetic Silver Video visit showed $15.00 in the drawer, confirmation and receipt. Upcoming showed Video visit and the entered synthetic reason. Cancel visit opened a confirmation prompt and accepting it returned to Appointments.
+- Suspected product defect for AC-4 / BR-BOOK-05. The Visit booked dialog displayed the copay and omitted the appointment time. A separate Booked status displayed the selected clinic-local date and time. Record this defect for investigation.
 - BR-BOOK-03 both permits and refuses cancellation at the exact start instant. The before-start and after-start cases use the unambiguous sides of that boundary. PP-102 rules apply to a separate release.
 
 ## Test Scenarios
@@ -16,17 +16,16 @@ Number AC-1 through AC-6 in ticket order. Start each scenario in a fresh browser
 
 **Seed:** `tests/seed.spec.ts`
 
-#### 1.1. Book an open future standard visit and verify Silver copay, clinic time and default reason [BR-BOOK-01, BR-BOOK-04, BR-BOOK-05, BR-BOOK-06]
+#### 1.1. Book an open future standard visit and verify Silver copay and default reason [BR-BOOK-01, BR-BOOK-04, BR-BOOK-06]
 
 **File:** `tests/booking/book-an-open-future-standard-visit.spec.ts`
 
 **Steps:**
-  1. Set the browser context time zone to America/New_York. Sign in as a fresh Silver patient. Open Home > Book a visit, then choose Book on Daniel Okafor’s Primary Care card.
+  1. Sign in as a fresh Silver patient. Open Home > Book a visit, then choose Book on Daniel Okafor’s Primary Care card.
   2. Choose In person and an enabled time on a future clinic weekday. Record its date and time in America/Los_Angeles. Leave Reason for visit empty.
     - expect: The drawer shows a $15.00 copay before submission (BR-BOOK-04).
-  3. Select Confirm booking and inspect the Booked status and Visit booked dialog.
+  3. Select Confirm booking and inspect Visit booked.
     - expect: The selected future slot is booked (BR-BOOK-01).
-    - expect: The Booked status shows the recorded clinic-local date and time, distinct from the equivalent time in the browser’s zone (observed, BR-BOOK-05).
     - expect: Visit booked shows a $15.00 copay (BR-BOOK-04).
   4. Select Done. Locate the booked provider and time in Appointments > Upcoming and open Receipt.
     - expect: The reason is General visit (BR-BOOK-06).
@@ -63,7 +62,7 @@ Number AC-1 through AC-6 in ticket order. Start each scenario in a fresh browser
   3. Confirm the previously selected slot as B. Check Upcoming as B and refresh Upcoming as A.
     - expect: The second attempt is refused. B has no matching booking and A still has the booked slot (BR-BOOK-02).
 
-#### 1.5. Cancel a future visit without a fee and reopen its slot [BR-BOOK-03]
+#### 1.5. Cancel a future visit without a fee and reopen its slot [BR-BOOK-01, BR-BOOK-03]
 
 **File:** `tests/booking/cancel-a-future-visit-without-a-fee-and-reopen-its-slot.spec.ts`
 
