@@ -1,0 +1,43 @@
+- generic [ref=e1]:
+  - generic [ref=e302]:
+    - region "About ParimiPractice" [ref=e303]:
+      - link "ParimiPractice Portal de la red de atención" [ref=e304] [cursor=pointer]:
+        - /url: "#/login"
+        - generic [ref=e309]:
+          - text: ParimiPractice
+          - generic [ref=e310]: Portal de la red de atención
+      - heading "Primary care, specialists and network hospitals, in one connected portal." [level=2] [ref=e311]
+      - list [ref=e312]:
+        - listitem [ref=e313]: Book in-person or video visits across 20 locations in 12 states
+        - listitem [ref=e314]: Message your care team, see lab results and refill prescriptions
+        - listitem [ref=e315]: "Clinicians: schedule board, charts, e-prescribing and referrals"
+        - listitem [ref=e316]: "Operations: locations, roles, audit trail and feature flags"
+      - paragraph [ref=e317]: ParimiPractice is a fictional training application. Not a real medical service. All people and data are invented.
+    - main [ref=e318]:
+      - group "Language" [ref=e320]:
+        - button "EN" [ref=e321] [cursor=pointer]
+        - button "ES" [pressed] [ref=e322] [cursor=pointer]
+      - generic [ref=e323]:
+        - heading "Verifica tu identidad" [level=1] [ref=e324]
+        - paragraph [ref=e325]: Enviamos un código de 6 dígitos a p•••@parimipractice.test.
+      - generic [ref=e326]:
+        - group "6-digit code" [ref=e327]:
+          - textbox "Digit 1 of 6" [active] [ref=e328]
+          - textbox "Digit 2 of 6" [ref=e329]
+          - textbox "Digit 3 of 6" [ref=e330]
+          - textbox "Digit 4 of 6" [ref=e331]
+          - textbox "Digit 5 of 6" [ref=e332]
+          - textbox "Digit 6 of 6" [ref=e333]
+        - alert
+        - button "Verificar y continuar" [ref=e334] [cursor=pointer]
+        - generic [ref=e335]:
+          - button "Reenviar código" [ref=e336] [cursor=pointer]
+          - status "Resend countdown"
+          - link "Use a different account" [ref=e337] [cursor=pointer]:
+            - /url: "#/login"
+  - complementary "Bandeja de prueba" [ref=e338]:
+    - generic [ref=e339]:
+      - text: ✉ Bandeja de prueba
+      - generic [ref=e340]: · patient@parimipractice.test
+      - generic [ref=e341]: Live
+    - generic [ref=e342]: Esperando el correo…

@@ -1,0 +1,88 @@
+- generic [ref=e215]:
+  - region "About ParimiPractice" [ref=e216]:
+    - link "ParimiPractice Portal de la red de atención" [ref=e217] [cursor=pointer]:
+      - /url: "#/login"
+      - generic [ref=e222]:
+        - text: ParimiPractice
+        - generic [ref=e223]: Portal de la red de atención
+    - heading "Primary care, specialists and network hospitals, in one connected portal." [level=2] [ref=e224]
+    - list [ref=e225]:
+      - listitem [ref=e226]: Book in-person or video visits across 20 locations in 12 states
+      - listitem [ref=e227]: Message your care team, see lab results and refill prescriptions
+      - listitem [ref=e228]: "Clinicians: schedule board, charts, e-prescribing and referrals"
+      - listitem [ref=e229]: "Operations: locations, roles, audit trail and feature flags"
+    - paragraph [ref=e230]: ParimiPractice is a fictional training application. Not a real medical service. All people and data are invented.
+  - main [ref=e231]:
+    - group "Language" [ref=e233]:
+      - button "EN" [ref=e234] [cursor=pointer]
+      - button "ES" [pressed] [ref=e235] [cursor=pointer]
+    - generic [ref=e236]:
+      - heading "Inicia sesión en ParimiPractice" [level=1] [ref=e237]
+      - paragraph [ref=e238]: Pacientes, clínicos y personal usan un solo acceso seguro.
+    - generic [ref=e239]:
+      - generic [ref=e240]:
+        - generic [ref=e241]: Correo electrónico
+        - textbox "Correo electrónico" [ref=e242]
+      - generic [ref=e243]:
+        - generic [ref=e244]: Contraseña
+        - textbox "Contraseña" [ref=e245]
+        - generic [ref=e246]:
+          - checkbox "Show password" [ref=e247]
+          - text: Show password
+      - alert
+      - button "Iniciar sesión" [ref=e248] [cursor=pointer]
+      - link "¿Paciente nuevo? Crea una cuenta" [ref=e249] [cursor=pointer]:
+        - /url: "#/signup"
+    - generic [ref=e250]:
+      - text: Cuentas de demostración (ficticias)
+      - table [ref=e251]:
+        - rowgroup [ref=e252]:
+          - row [ref=e253]:
+            - cell "Patient" [ref=e254]
+            - cell [ref=e255]:
+              - code [ref=e256]: patient@parimipractice.test
+            - cell [ref=e257]:
+              - code [ref=e258]: Patient@123
+            - cell [ref=e259]:
+              - button "Use Patient account" [ref=e260] [cursor=pointer]: Use
+          - row [ref=e261]:
+            - cell "Doctor" [ref=e262]
+            - cell [ref=e263]:
+              - code [ref=e264]: doctor@parimipractice.test
+            - cell [ref=e265]:
+              - code [ref=e266]: Doctor@123
+            - cell [ref=e267]:
+              - button "Use Doctor account" [ref=e268] [cursor=pointer]: Use
+          - row [ref=e269]:
+            - cell "Nurse" [ref=e270]
+            - cell [ref=e271]:
+              - code [ref=e272]: nurse@parimipractice.test
+            - cell [ref=e273]:
+              - code [ref=e274]: Nurse@123
+            - cell [ref=e275]:
+              - button "Use Nurse account" [ref=e276] [cursor=pointer]: Use
+          - row [ref=e277]:
+            - cell "Front desk" [ref=e278]
+            - cell [ref=e279]:
+              - code [ref=e280]: frontdesk@parimipractice.test
+            - cell [ref=e281]:
+              - code [ref=e282]: Desk@123
+            - cell [ref=e283]:
+              - button "Use Front desk account" [ref=e284] [cursor=pointer]: Use
+          - row [ref=e285]:
+            - cell "Admin" [ref=e286]
+            - cell [ref=e287]:
+              - code [ref=e288]: admin@parimipractice.test
+            - cell [ref=e289]:
+              - code [ref=e290]: Admin@123
+            - cell [ref=e291]:
+              - button "Use Admin account" [ref=e292] [cursor=pointer]: Use
+          - row [ref=e293]:
+            - cell "Locked" [ref=e294]
+            - cell [ref=e295]:
+              - code [ref=e296]: locked@parimipractice.test
+            - cell [ref=e297]:
+              - code [ref=e298]: Locked@123
+            - cell [ref=e299]:
+              - button "Use Locked account" [ref=e300] [cursor=pointer]: Use
+      - paragraph [ref=e301]: Every sign-in sends a one-time code to the test inbox (top right).
