@@ -6,8 +6,8 @@ for f in "$@"; do
     tests/*) ;;
     *) echo "REJECTED: $f is outside the tests folder"; fail=1 ;;
   esac
-  if [ -f "$f" ] && git diff -- "$f" | grep -E '^[+-]' | grep -q 'BR-'; then
-    echo "REJECTED: $f touches a business-rule assertion"; fail=1
+  if [ -f "$f" ] && git diff -- "$f" | grep -E '^[+-][^+-]' | grep -qE 'BR-|expect\(|test\.skip|test\.fixme|waitForTimeout'; then
+    echo "REJECTED: $f touches an assertion or a business-rule line"; fail=1
   fi
 done
 if [ "$fail" -eq 0 ]; then echo "guard: OK"; else exit 1; fi
