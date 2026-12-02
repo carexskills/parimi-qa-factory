@@ -8,6 +8,7 @@ Number AC-1 through AC-6 in ticket order. Start each scenario in a fresh browser
 
 - Observed on BASE_URL. Find care opens the provider’s booking drawer with In person, Video visit, Reason for visit and enabled and disabled times. Confirm booking is disabled until an enabled time is selected. A synthetic Silver Video visit showed $15.00 in the drawer, confirmation and receipt. Upcoming showed Video visit and the entered synthetic reason. Cancel visit opened a confirmation prompt and accepting it returned to Appointments.
 - Suspected product defect for AC-4 / BR-BOOK-05. The Visit booked dialog displayed the copay and omitted the appointment time. A separate Booked status displayed the selected clinic-local date and time. Record this defect for investigation.
+- RESOLVED 2026-12-02: confirmed a product defect (deterministic, not flake). Fixed app-side in carexskills/parimipractice-app@32f289a: the Visit booked dialog now shows the clinic-local appointment time. Released as ghcr.io/carexskills/parimi-qa-factory/parimipractice-app@sha256:05893a0d647070ee6d67628acd0a7d6e3e621ce2ceb19bd4e3e4673589a41ae0 (tag sha-32f289a); validated end to end by green promote run 46930448412 (image digest 05893a0d, qa_ref=main). The released 1.0.0 image predates this fix and the current main suite; dispatch the current released digest (docs/promotion.md).
 - BR-BOOK-03 both permits and refuses cancellation at the exact start instant. The before-start and after-start cases use the unambiguous sides of that boundary. PP-102 rules apply to a separate release.
 
 ## Test Scenarios
