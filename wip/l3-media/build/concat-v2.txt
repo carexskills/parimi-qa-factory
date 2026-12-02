@@ -1,0 +1,3 @@
+file '/home/sandbox/qa/video-s7/7.5/build/intro-v.mp4'
+file '/home/sandbox/qa/video-s7/7.3/build/body-v2.mp4'
+file '/home/sandbox/qa/video-s7/7.5/build/outro-v.mp4'
