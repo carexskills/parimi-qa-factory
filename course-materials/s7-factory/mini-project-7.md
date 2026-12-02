@@ -13,8 +13,9 @@ the machine you built in lectures 7.1 to 7.6.
 
 ## What you do
 
-1. Pick your ticket. Any ticket in your Jira project labelled `qa-agent`
-   in the status "Ready for testing", or the course practice ticket PP-8.
+1. Pick your ticket. Any ticket in your Jira project in the status "Ready
+   for testing" with none of the agent labels (`agent-running`,
+   `agent-failed`, `agent-done`), or the course practice ticket PP-8.
 2. Dispatch the factory workflow at it (`gh workflow run factory.yml -f
    ticket=<id>`) and watch intake claim it: the `agent-running` label
    appears and no second run can take the same ticket.
@@ -43,7 +44,8 @@ You pass when all four are true:
    linked Bug ticket).
 2. The pull request is merged by you, with your review comment naming the
    single most important thing you verified.
-3. Your evidence file (four pieces, from lecture 7.4) is complete.
+3. The run's artifacts - `agent-evidence` and `run-manifest` (lecture
+   7.4) - are downloaded and kept.
 4. A second dispatch for the same ticket while the first was running stayed
    pending behind it and did not run in parallel - you can explain which
    bound held it (the concurrency group).
