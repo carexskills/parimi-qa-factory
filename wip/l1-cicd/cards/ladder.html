@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1920px;height:1080px;background:#0A1A2F;font-family:'DejaVu Sans',sans-serif;position:relative;overflow:hidden}
+.bar{position:absolute;left:120px;top:120px;width:220px;height:12px;background:#D4A017}
+.kick{position:absolute;left:120px;top:168px;color:#D4A017;font-size:44px;font-weight:bold;letter-spacing:2px}
+.box{position:absolute;top:440px;width:280px;height:190px;border:4px solid #D4A017;border-radius:14px;color:#F2F5F9;font-size:42px;font-weight:bold;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2}
+.src{background:#D4A017;color:#0A1A2F;border:none}
+.gate{position:absolute;top:495px;color:#D4A017;font-size:64px;font-weight:bold;width:55px;text-align:center}
+.tag{position:absolute;top:670px;width:280px;text-align:center;color:#A8B4C4;font-size:32px}
+.brand{position:absolute;right:110px;bottom:70px;color:#D4A017;font-size:42px;font-weight:bold}
+</style></head><body>
+<div class="bar"></div><div class="kick">BUILD ONCE, DEPLOY BY DIGEST</div>
+<div class="box src" style="left:120px">build<br>sha-905b04d</div>
+<div class="gate" style="left:407px">&rarr;</div>
+<div class="box" style="left:475px">preview</div>
+<div class="gate" style="left:762px">|</div>
+<div class="box" style="left:830px">int</div>
+<div class="gate" style="left:1117px">|</div>
+<div class="box" style="left:1185px">uat</div>
+<div class="gate" style="left:1472px">|</div>
+<div class="box" style="left:1540px">prod-sim</div>
+<div class="tag" style="left:475px">@smoke</div>
+<div class="tag" style="left:830px">@smoke</div>
+<div class="tag" style="left:1185px">full suite</div>
+<div class="tag" style="left:1540px">@readonly</div>
+<div class="brand">Skills in Action</div>
+</body></html>
