@@ -178,45 +178,81 @@ Checkpoint: the screenshot shows intake, preview, agent, uat, prod-sim and repor
 
 ## 7.5 Scale
 
-A factory that runs unattended needs bounds: limits that stop it from running twice, running forever or holding a lock forever. You find each one with grep, then write one sentence per bound.
+Three layers keep an unattended factory safe: a concurrency group in CI, a
+lock label on the ticket, and the provider's quota as the hard stop. You
+build the first two yourself, from an empty folder.
 
-### Step 1 - One run per ticket
-
-```bash
-grep -n 'concurrency' -A3 .github/workflows/factory.yml
-```
-
-Checkpoint: you see a `group:` line built from the ticket input, and `cancel-in-progress: false`. Write: what happens to a second dispatch for the same ticket while the first runs (it waits in the same group and does not cancel the first).
-
-### Step 2 - Time limits
+### Step 1 - Start from the 7.4 helper
 
 ```bash
-grep -n 'timeout-minutes' .github/workflows/factory.yml
+mkdir s7-scaling && cd s7-scaling
+cp ../s7-reports/writeback.mjs lock.mjs
 ```
 
-Checkpoint: every job has a limit, and the agent steps have their own smaller limits inside the agent job. Write: which limit is the largest and which step is bounded inside it.
+Checkpoint: lock.mjs opens with the same jira() helper you wrote in 7.4 -
+same three environment values (JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN),
+same Basic header, same loud failure. Source your .env before any run.
 
-### Step 3 - The ticket lock
+### Step 2 - lock: look before you take
+
+Grow lockTicket into lock.mjs: GET the issue's labels first. If
+`agent-running` is already there, print a refused receipt and exit non-zero.
+If the label is free, PUT the update that adds it and print the locked
+receipt with the key.
 
 ```bash
-grep -n 'agent-running' scripts/*.cjs .github/workflows/*.yml
+node lock.mjs lock PP-14
 ```
 
-Checkpoint: the label is added by `scripts/jira-intake.cjs` at claim, removed by the report job, and used by the scheduled poll so it never picks a ticket that is already being worked. Write: which file adds it, which step removes it, and who skips a locked ticket.
+Checkpoint: a refused lock must be loud. In CI a quiet skip looks exactly
+like success, so the refusal path ends with a non-zero exit code.
 
-### Step 4 - The lock that expires
+### Step 3 - Prove take, refuse, release
 
 ```bash
-grep -n 'LOCK_MS' -B1 -A1 scripts/jira-intake.cjs
+node lock.mjs lock PP-14    # receipt: {"locked":"PP-14"}
+node lock.mjs lock PP-14    # receipt: {"refused":"locked already"}
+echo $?                     # 1 - the refusal is loud
+node lock.mjs unlock PP-14  # receipt: {"unlocked":"PP-14"}
 ```
 
-Checkpoint: you find `LOCK_MS` set to two hours. A ticket whose `agent-running` lock is older than that (counted from the "Factory run started" comment) can be picked up again, so a crashed run cannot hold a ticket forever.
+Checkpoint: the agent-running label appears on the ticket after the first
+run, the second identical run is refused, and the label is gone after
+unlock. Take, refuse, release - the whole life of a lock in three commands.
+
+### Step 4 - Layer one in your own workflow
+
+```bash
+mkdir -p ../.github/workflows && touch ../.github/workflows/factory-mini.yml
+```
+
+Give factory-mini.yml a manual trigger with a ticket input, then the two
+lines that matter:
+
+```yaml
+concurrency:
+  group: factory-mini-${{ github.event.inputs.ticket }}
+  cancel-in-progress: false
+```
+
+Checkpoint: every ticket gets its own queue, and a second run for the same
+ticket waits instead of killing the run already halfway through. Compare
+with the real factory's block (factory.yml lines 25-27): same idea, same
+shape, ours is just smaller.
+
+### Layer three you do not build
+
+The provider's own quota is the hard stop - you saw it kill a real run
+ninety seconds in. Layers one and two exist so you never meet it.
+One ticket, one run.
 
 ### Deliverable
 
-A four-sentence file naming each bound and the failure it prevents.
+`lock.mjs` plus `locks-<yourname>.md` with the three receipt lines pasted
+in (locked, refused, unlocked).
 
-Common mistake: treating a crashed run's lock as an incident instead of letting the two-hour expiry release it.
+Common mistake: letting a refused lock exit 0. In CI that reads as success
+and the next stage runs against a ticket someone else holds.
 
 ## 7.6 Maintenance
 
