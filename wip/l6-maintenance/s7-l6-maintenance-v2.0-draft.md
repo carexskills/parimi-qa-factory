@@ -46,13 +46,19 @@ its symptom on the left and its fix on the right. Secrets carry their
 expiry dates. The failure playbook carries the scars. You will start your
 own copy in a minute."
 
-[SCREEN: terminal, a failing curl: Jira answers 'issue does not exist'.]
-N03: "First, one real repair by the book. Symptom: Jira says this issue
-does not exist - but you are looking at it in the browser. The runbook
-says: scoped tokens must call the gateway, not the site URL. [ZOOM:
-api.atlassian.com/ex/jira/ and the cloud id.] Same token, gateway URL -
-[SCREEN: the ticket JSON returns.] Fixed by reading our own documentation.
-Hold onto this repair - it becomes the first row of your runbook."
+[SCREEN: terminal, a curl for an issue key that does not exist: Jira
+answers 404 with "Issue does not exist or you do not have permission to
+see it".]
+N03: "First, one repair by the book. Jira answers four-oh-four: issue
+does not exist, or you do not have permission to see it. Misleading words
+- and this factory's docs carry the scar. [SCREEN: docs/jira-api-tokens.md,
+the gateway rule.] When every issue answers like this after a switch to
+scoped tokens, the cause is not permissions: scoped tokens only work
+through the Atlassian gateway, never the site URL. [ZOOM:
+api.atlassian.com/ex/jira/ and the cloud id from _edge/tenant_info.] Same
+account, gateway address - [SCREEN: terminal, the ticket JSON returns.]
+Fixed by reading our own documentation. Hold onto this repair - it becomes
+the first row of your runbook."
 
 [SCREEN: terminal, empty folder.]
 N04: "Empty folder. Make s7-maintenance, step in. [COMMAND: mkdir
@@ -127,6 +133,14 @@ symptom, the runbook section, and before/after evidence.
 - Scheduler skip: docs/runbook.md failure playbook lines 104-109 - "GitHub's
   scheduler is best-effort and drops fires under load - observed overnight
   2026-11-29/30" (verified 2026-12-02).
+- Token reality (verified 2026-12-02): the course filming token is
+  CLASSIC - it returns 200 on BOTH the site URL and the gateway, so the
+  scoped-token 404 cannot be re-enacted with it. The on-camera 404 uses a
+  nonexistent issue key (PP-9999), which returns the byte-identical
+  message "Issue does not exist or you do not have permission to see it."
+  (verified). The narration teaches the scoped-token case from the doc;
+  the gateway call on camera is real (classic tokens also work through
+  the gateway, verified PP-14 200 both ways).
 - Gateway rule: docs/jira-api-tokens.md line 28 -
   https://api.atlassian.com/ex/jira/<cloudId>/rest/api/3/... (verified
   2026-12-02); token expiry Nov 29, 2027 (line 48).
