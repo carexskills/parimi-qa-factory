@@ -28,8 +28,8 @@ N05: "Next, one env file per environment - here is preview. Port, volume name, r
 S6 scripts/env.sh - write on camera (up/down/reset/status, env-file merge, health wait).
 N06: "One script starts and stops any environment: env.sh. It merges the environment's env file with its secrets file, brings the stack up with Compose, then waits for the health check - up to two minutes - before it calls the environment ready. Same command for every stage: up, run tests, down."
 
-S7 First test: tests/smoke/health.spec.ts (@smoke, GET /api/health + home page). Run env.sh up preview locally + npx playwright test --grep @smoke: green.
-N07: "Now proof that the ground we built holds. Our first test carries the smoke tag: it calls the health endpoint and loads the home page. We start preview locally with env.sh - using the released course image - and run only the smoke tag. Green. That is exactly what the preview stage will do in the cloud."
+S7 First test: tests/smoke/health.spec.ts (@smoke, GET /api/health + home page), written on camera. Proof = REAL Actions evidence (no local docker): logged-out view of the existing preview-stage smoke job, green, on the pinned digest (reference run 46315811739).
+N07: "Now the proof. Our first test carries the smoke tag: it calls the health endpoint and loads the home page. And here is that exact stage running for real - preview, smoke tag, green, against the pinned digest. That is what every stage does with the files we are building."
 
 S8 Second test: @readonly version. Explain tag discipline.
 N08: "The second test carries the readonly tag - it only reads. Why does that tag exist? Because the last stage, prod-sim, stands in for production, and tests never write to production. Only readonly tests are allowed there. Two tags, two contracts: smoke proves the environment works; readonly proves it without changing it."
