@@ -1,0 +1,13 @@
+[0:a]volume=-6.0dB[bed0];
+[1:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-3.7dB,adelay=19200|19200[n1];
+[2:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-3.5dB,adelay=44189|44189[n2];
+[3:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-2.0dB,adelay=82726|82726[n3];
+[4:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-2.5dB,adelay=120349|120349[n4];
+[5:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-2.1dB,adelay=152688|152688[n5];
+[6:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-2.6dB,adelay=175710|175710[n6];
+[7:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-3.1dB,adelay=207350|207350[n7];
+[8:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-2.9dB,adelay=238332|238332[n8];
+[9:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-3.9dB,adelay=265670|265670[n9];
+[10:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=-4.3dB,adelay=293508|293508[n10];
+[11:a]aresample=48000,volume=-5.2dB,adelay=322648|322648[bedO];
+[bed0][n1][n2][n3][n4][n5][n6][n7][n8][n9][n10][bedO]amix=inputs=12:normalize=0,aresample=48000,apad,atrim=0:335.167[a]
