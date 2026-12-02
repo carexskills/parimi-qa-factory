@@ -69,17 +69,17 @@ prints. Then the browser: refresh the ticket, the comment is there.]
 N06: "Run it. [COMMAND: node writeback.mjs comment PP-<lesson ticket>]
 There is the receipt. [HIGHLIGHT: the JSON line.] Now the moment that
 matters - [SCREEN: refresh the ticket in Jira] - the comment is really on
-the ticket, written by the script we just wrote, sixty lines after an empty
-folder."
+the ticket, written by the script we just wrote, one short file after an
+empty folder."
 
 [SCREEN: editor; the label command is typed. Then run it; labels appear on
 the ticket.]
 N07: "Labels are one more call: PUT to the issue itself, with an update
 block - each label to add listed under labels. [TYPE, then COMMAND: node
 writeback.mjs label PP-<lesson ticket> --add report-checked] Another
-receipt. [SCREEN: the ticket] And the label sits on the ticket. Comment,
-labels - that is the whole write-back the factory uses at the end of every
-run. Same calls. Same receipts."
+receipt. [SCREEN: the ticket] And the label sits on the ticket. Comment
+and labels - that is the core of the write-back the factory uses at the
+end of every run. Same calls. Same receipts."
 
 [SCREEN: create .github/workflows/report.yml, typed and explained block by
 block: on workflow_dispatch, one job, checkout, setup-node, run the script
@@ -89,9 +89,9 @@ by hand. [TYPE report.yml.] A manual trigger while we learn, one job, three
 steps: check out the repo, set up Node, run the script - with the same three
 values coming from the repository's secrets, never from the file. This is
 the shape of the report job the big factory runs at the end of every run:
-the comment we opened with on PP-8 was written by exactly this kind of job,
-and its run carries the artifacts - [SCREEN: artifacts panel of run
-46582684672] - agent-evidence and run-manifest."
+the comment we opened with on PP-8 was written by exactly this kind of job.
+And every factory run carries artifacts like these - [SCREEN: artifacts
+panel of run 46582684672] - agent-evidence and run-manifest."
 
 [SCREEN: rule card.]
 N09: "The rule one last time: a report that cannot be checked against the
