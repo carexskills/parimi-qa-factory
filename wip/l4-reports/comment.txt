@@ -1,1 +1,2 @@
-Evidence from a one-file script: this comment was written by writeback.mjs, built from an empty folder in lesson 7.4.
+Report check from lesson 7.4.
+This comment was written by writeback.mjs, the script built in this lesson.
