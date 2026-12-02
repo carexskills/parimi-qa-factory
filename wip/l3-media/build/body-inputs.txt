@@ -1,0 +1,20 @@
+-loop 1 -t 4.5 -i ../cards/title.png
+-loop 1 -t 24.0 -i ../stills/PR3-main-merged.png
+-i segs/T2.mp4
+-loop 1 -t 2.8 -i ../stills/T2-branch-step-last.png
+-i segs/T3.mp4
+-loop 1 -t 3.0 -i ../stills/T3-pr-create-last.png
+-loop 1 -t 4.0 -i ../stills/PR3-checks-gitleaks.png
+-i segs/T4.mp4
+-loop 1 -t 1.5 -i ../stills/T4-gitleaks-job-last.png
+-i segs/T5.mp4
+-loop 1 -t 6.5 -i ../stills/T5-empty-folder-last.png
+-i segs/T6.mp4
+-loop 1 -t 16.5 -i ../stills/T6-ciyml-typing-last.png
+-i segs/T7a.mp4
+-i segs/T7b.mp4
+-loop 1 -t 6.0 -i ../stills/PR3-main-merged.png
+-i segs/T8b.mp4
+-loop 1 -t 13.0 -i ../stills/T8b-my-rules-last.png
+-loop 1 -t 23.0 -i ../cards/rule.png
+-loop 1 -t 6.5 -i ../cards/close.png

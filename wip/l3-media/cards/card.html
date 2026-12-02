@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1920px;height:1080px;background:#0A1A2F;font-family:'DejaVu Sans',sans-serif;position:relative;overflow:hidden}
+.bar{position:absolute;left:120px;top:200px;width:220px;height:12px;background:#D4A017}
+.kick{position:absolute;left:120px;top:250px;color:#D4A017;font-size:44px;font-weight:bold;letter-spacing:2px}
+.head{position:absolute;left:120px;top:340px;color:#F2F5F9;font-size:88px;font-weight:bold;line-height:1.15;max-width:1680px}
+.sub{position:absolute;left:120px;top:640px;color:#A8B4C4;font-size:46px;line-height:1.4;max-width:1680px}
+.lines{position:absolute;left:120px;top:330px;max-width:1700px}
+.line{color:#F2F5F9;font-size:52px;font-weight:bold;line-height:1.35;margin-bottom:26px}
+.line .n{color:#D4A017;margin-right:24px}
+.line .d{color:#A8B4C4;font-weight:normal;font-size:44px}
+.brand{position:absolute;right:110px;bottom:70px;color:#D4A017;font-size:42px;font-weight:bold}
+</style></head><body>
+<div class="bar"></div>
+<div class="kick" id="kick"></div>
+<div class="head" id="head"></div>
+<div class="sub" id="sub"></div>
+<div class="lines" id="lines"></div>
+<div class="brand">Skills in Action</div>
+<script>
+const p=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+document.getElementById('kick').textContent=p.kick||'';
+if(p.head){document.getElementById('head').textContent=p.head}else{document.getElementById('head').style.display='none'}
+if(p.sub){document.getElementById('sub').textContent=p.sub;if(p.subtop)document.getElementById('sub').style.top=p.subtop+'px'}else{document.getElementById('sub').style.display='none'}
+if(p.lines){const el=document.getElementById('lines');if(p.ltop)el.style.top=p.ltop+'px';el.innerHTML=p.lines.map((l,i)=>'<div class="line"><span class="n">'+(i+1)+'.</span>'+l[0]+(l[1]?' <span class="d">'+l[1]+'</span>':'')+'</div>').join('')}
+if(!p.lines)document.getElementById('lines').style.display='none';
+if(p.bartop)document.querySelector('.bar').style.top=p.bartop+'px';
+if(p.kicktop)document.getElementById('kick').style.top=p.kicktop+'px';
+</script></body></html>
