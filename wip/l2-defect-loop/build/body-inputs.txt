@@ -1,0 +1,13 @@
+-loop 1 -t 3.5 -i ../cards/title.png
+-loop 1 -t 25.0 -i ../stills/PP-10-jira.png
+-loop 1 -t 21.1 -i ../stills/planner-md.png
+-loop 1 -t 20.1 -i ../stills/generator-md.png
+-loop 1 -t 38.6 -i ../stills/healer-md.png
+-loop 1 -t 33.3 -i ../stills/run-red-46618077052.png
+-loop 1 -t 23.9 -i ../stills/run-green-46628160586.png
+-i ../takes/T1.mp4
+-i ../takes/T2.mp4
+-i ../takes/T3.mp4
+-i ../takes/T4.mp4
+-loop 1 -t 15.3 -i ../cards/rule.png
+-loop 1 -t 15.0 -i ../cards/close.png
