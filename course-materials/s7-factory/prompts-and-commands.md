@@ -291,7 +291,7 @@ You run the machine from lectures 7.1 to 7.6 on one ticket and file the evidence
 
 ### Step 1 - Pick the ticket
 
-Use a ticket in your Jira project labelled `qa-agent`, in the status "Ready for testing", or PP-8.
+Use a ticket in your Jira project in the status "Ready for testing" with none of the agent labels (`agent-running`, `agent-failed`, `agent-done`), or PP-8.
 
 Checkpoint: the ticket key matches `PP-<number>` (intake rejects any other format).
 
