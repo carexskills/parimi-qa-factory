@@ -1,0 +1,1 @@
+Evidence from a one-file script: this comment was written by writeback.mjs, built from an empty folder in lesson 7.4.
