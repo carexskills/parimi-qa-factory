@@ -23,12 +23,15 @@ The digest above is the current released course image (release tag
 46930448412. If a newer promote run is green on the course repo, dispatch
 its digest instead; `docs/promotion.md` shows how to find it.
 
-Read the summary without opening the logs:
+Read the result without digging through logs:
 
 ```bash
 gh run list --workflow=promote.yml --limit 1
-gh run view --log-summary
+gh run view <run-id>
 ```
+
+The promotion record (the digest that travelled and every stage's result)
+lives in the summary job's log: `gh run view --job <summary-job-id> --log`.
 
 ## 7.2 The Defect Loop
 

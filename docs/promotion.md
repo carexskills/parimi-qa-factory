@@ -40,7 +40,8 @@ run against your `qa_ref`. Find it without opening logs:
 
 ```bash
 gh run list --workflow=promote.yml --limit 5
-gh run view <run-id> --log-summary   # the summary records the digest
+gh run view <run-id>                                   # jobs, results, annotations
+gh run view --job <summary-job-id> --log               # the promotion record: the digest that travelled
 ```
 
 The suite on `main` grows with the course. An image that was green against an
