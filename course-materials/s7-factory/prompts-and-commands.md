@@ -11,19 +11,27 @@ Dispatch a promotion of the released image through all four environments:
 
 ```bash
 IMAGE='ghcr.io/carexskills/parimi-qa-factory/parimipractice-app'
-DIGEST='sha256:278edaace74080fb8389ff7fbd5a7bd7aec1b113ba0c8b25dc7fae54c1b9773f'
+DIGEST='sha256:05893a0d647070ee6d67628acd0a7d6e3e621ce2ceb19bd4e3e4673589a41ae0'
 gh workflow run promote.yml \
   -f image="$IMAGE@$DIGEST" \
   -f qa_ref='main'
 gh run watch
 ```
 
-Read the summary without opening the logs:
+The digest above is the current released course image (release tag
+`sha-32f289a`), proven green against `qa_ref=main` by promote run
+46930448412. If a newer promote run is green on the course repo, dispatch
+its digest instead; `docs/promotion.md` shows how to find it.
+
+Read the result without digging through logs:
 
 ```bash
 gh run list --workflow=promote.yml --limit 1
-gh run view --log-summary
+gh run view <run-id>
 ```
+
+The promotion record (the digest that travelled and every stage's result)
+lives in the summary job's log: `gh run view --job <summary-job-id> --log`.
 
 ## 7.2 The Defect Loop
 
