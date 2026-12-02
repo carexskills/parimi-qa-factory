@@ -63,7 +63,7 @@ issue, read its labels. [TYPE, line by line.] If agent-running is already
 there, we print a receipt that says refused, and we exit with a failure code -
 a refused lock must be loud, because in CI a quiet skip looks exactly like
 success. If the label is free, we PUT the
-update that adds it, and print the receipt: locked, the key, by us."
+update that adds it, and print the receipt: locked, with the key."
 
 [SCREEN: terminal: first run takes the lock; second identical run is
 refused; then the ticket in Jira shows the agent-running label.]
@@ -91,7 +91,7 @@ same shape, ours is just smaller."
 
 [SCREEN: rule card.]
 N09: "And layer three you do not build: the provider's own quota, the hard
-stop you saw kill that run in the first minute. You never want to meet it -
+stop you saw kill that run ninety seconds in. You never want to meet it -
 layers one and two exist so you do not. One ticket, one run. Your turn."
 
 **Learner task.** Build lock.mjs in your own empty folder. Take a lock on
