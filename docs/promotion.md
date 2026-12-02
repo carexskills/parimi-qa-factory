@@ -33,6 +33,24 @@ image from `APP_IMAGE` and defaults to the released course image.
   at the run's `qa_ref` (default `main`; pass a ticket branch such as
   `factory/pp-8` to promote a ticket's tests with the build).
 
+## Which image to dispatch
+
+Dispatch the digest of the newest app release that has a **green** promote
+run against your `qa_ref`. Find it without opening logs:
+
+```bash
+gh run list --workflow=promote.yml --limit 5
+gh run view <run-id> --log-summary   # the summary records the digest
+```
+
+The suite on `main` grows with the course. An image that was green against an
+older `main` can fail against today's: the original released course image
+(`100daysofxproject/parimipractice:1.0.0`) predates the booking suite and is
+red against `qa_ref=main`. The current released course image is release tag
+`sha-32f289a`, digest
+`ghcr.io/carexskills/parimi-qa-factory/parimipractice-app@sha256:05893a0d647070ee6d67628acd0a7d6e3e621ce2ceb19bd4e3e4673589a41ae0`,
+green against `qa_ref=main` in promote run 46930448412.
+
 ## Stage gates
 
 | Stage | Environment | Tests | Writes against the app |
