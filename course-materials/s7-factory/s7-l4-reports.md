@@ -29,7 +29,7 @@ Actions run opens] - and the evidence chain holds: ticket to comment to run
 to artifacts. That chain is the lesson."
 
 [SCREEN: the report job in factory.yml, then scripts/jira-writeback.cjs.]
-"The write-back is plain REST. [ZOOM: the three curl commands - comment,
+"The write-back is plain REST. [ZOOM: the three Jira calls - comment,
 labels, transition.] One script, three Jira calls, and every call echoes a
 one-line JSON receipt into the log. [HIGHLIGHT: {\"labelled\": ...}.] When
 someone asks 'did the label actually change?', the log answers."
@@ -40,15 +40,17 @@ stages, results, digest. Teach the habit: the summary is the first thing a
 stranger reads."
 
 [SCREEN: the artifacts panel of a run.]
-"And the artifacts are the second. [HIGHLIGHT: playwright-report and
-plan-and-tests.] Predict: which artifact does a reviewer open when the healer
-changed a test?" [PAUSE 5s.] "plan-and-tests - the healed file itself, next
-to the plan it was meant to implement."
+"And the artifacts are the second. [HIGHLIGHT: agent-evidence and
+run-manifest.] Predict: which artifact does a reviewer open when the healer
+changed a test?" [PAUSE 5s.] "agent-evidence - the healed file under
+tests/, next to the plan it implements under specs/plans/."
 
-[SCREEN: nightly-drift.yml and the docs-drift report step.]
-"Reports rot. The nightly job regenerates the trace matrix and README badges
-and opens a PR if anything drifted. [ZOOM: scripts/docs-drift.sh.]
-Yesterday's green badge is checked again tonight."
+[SCREEN: nightly-drift.yml and scripts/drift-check.cjs.]
+"Reports rot. The nightly job starts uat and prod-sim side by side and
+compares the runtime shape: image, app version, flags, settings.
+[ZOOM: scripts/drift-check.cjs.] When something drifts, the factory writes
+the diff straight onto the Jira ticket. Yesterday's green is checked again
+tonight."
 
 **Learner task.** Take any factory run and produce the four-piece evidence
 set for it as links in one file. Deliverable: `evidence-<runid>-<yourname>.md`
@@ -59,6 +61,6 @@ with the comment link, label state, artifact list, and summary screenshot.
 ## Resources
 
 - scripts/jira-writeback.cjs (comment, label, transition, defect, result)
-- scripts/docs-drift.sh and .github/workflows/nightly-drift.yml
+- scripts/drift-check.cjs and .github/workflows/nightly-drift.yml
 - docs/jira-api-tokens.md (read/write token split, scoped-token gateway)
 - Reference run: promote 46315811739 (summary format)
