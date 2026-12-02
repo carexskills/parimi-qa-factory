@@ -66,7 +66,7 @@ happened."
 
 [SCREEN: terminal. node writeback.mjs comment <ticket> runs; the receipt
 prints. Then the browser: refresh the ticket, the comment is there.]
-N06: "Run it. [COMMAND: node writeback.mjs comment PP-<lesson ticket>]
+N06: "Run it. [COMMAND: node writeback.mjs comment PP-14]
 There is the receipt. [HIGHLIGHT: the JSON line.] Now the moment that
 matters - [SCREEN: refresh the ticket in Jira] - the comment is really on
 the ticket, written by the script we just wrote, one short file after an
@@ -76,7 +76,7 @@ empty folder."
 the ticket.]
 N07: "Labels are one more call: PUT to the issue itself, with an update
 block - each label to add listed under labels. [TYPE, then COMMAND: node
-writeback.mjs label PP-<lesson ticket> --add report-checked] Another
+writeback.mjs label PP-14 --add report-checked] Another
 receipt. [SCREEN: the ticket] And the label sits on the ticket. Comment
 and labels - that is the core of the write-back the factory uses at the
 end of every run. Same calls. Same receipts."

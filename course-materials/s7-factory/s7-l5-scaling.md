@@ -67,7 +67,7 @@ update that adds it, and print the receipt: locked, the key, by us."
 
 [SCREEN: terminal: first run takes the lock; second identical run is
 refused; then the ticket in Jira shows the agent-running label.]
-N06: "Prove it. [COMMAND: node lock.mjs lock PP-<lesson ticket>] Receipt:
+N06: "Prove it. [COMMAND: node lock.mjs lock PP-14] Receipt:
 locked. [COMMAND: the same command again] Refused - the receipt says locked
 already, and the exit code is non-zero. [HIGHLIGHT: the exit code.] That is
 the race, settled before it starts. [SCREEN: the ticket in Jira] And there
@@ -76,7 +76,7 @@ is the label, on the ticket, written by our script."
 [SCREEN: editor; the unlock function: PUT with remove.]
 N07: "A lock you cannot release is a trap, so the last command is unlock:
 the same PUT, the same update block, but remove instead of add. [TYPE, then
-COMMAND: node lock.mjs unlock PP-<lesson ticket>] Receipt. [SCREEN: the
+COMMAND: node lock.mjs unlock PP-14] Receipt. [SCREEN: the
 ticket] Label gone. Take, refuse, release - the whole life of a lock in
 three commands."
 
