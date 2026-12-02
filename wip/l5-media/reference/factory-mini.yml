@@ -1,0 +1,20 @@
+name: factory-mini
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Jira ticket key
+        required: true
+concurrency:
+  group: factory-mini-${{ github.event.inputs.ticket }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node lock.mjs lock "${{ github.event.inputs.ticket }}"
