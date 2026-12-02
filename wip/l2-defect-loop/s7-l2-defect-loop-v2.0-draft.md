@@ -57,8 +57,8 @@ every test traces to a rule."
 
 [SCREEN: healer.md, the hard-limits list.]
 N03: "And the healer - the only agent allowed to touch a failing test -
-works under hard limits. [ZOOM: each limit as spoken.] Tests directory
-only. Never an expected value, never an assertion that names a business
+works under hard limits. [ZOOM: each limit as spoken.] It may edit
+files in the tests folder only. Never an expected value, never an assertion that names a business
 rule. No sleeps, no CSS locators, and never, ever skip or delete a
 test: a skipped test hides a failure. And when a failure persists
 deterministically, it stops and reports. [PAUSE 2s.] Those limits are
