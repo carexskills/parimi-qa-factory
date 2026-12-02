@@ -20,7 +20,7 @@ suite) -> human merge -> main.]
   gitleaks job.
 - Then one continuous build from an empty folder: a mini review-gate kit
   (git repo, branch convention, the pinned gitleaks ci.yml), proven on
-  camera by planting the AWS documentation example key and watching the
+  camera by planting a fake AWS-format key and watching the
   scan catch it locally.
 - Mask: tokens never on screen (env var names only). The planted key is
   AWS's published documentation example, fake by construction.
@@ -84,11 +84,11 @@ gate you trust."
 key on the branch; download the pinned gitleaks tarball, sha256sum -c,
 run ./gitleaks git --redact --verbose . and watch it exit red naming the
 leak; remove the key, re-run, green.]
-N07: "Prove it before CI ever runs. Commit a file with the AWS
-documentation example key - published by AWS, fake by construction, and
-exactly what the default rules catch. [COMMAND: the curl, the sha256sum
--c, then ./gitleaks git --redact --verbose .] Red. It names the rule and
-the line, with the secret itself redacted. Delete the file, scan again.
+N07: "Prove it before CI ever runs. Commit a file with an AWS-format
+access key - fake by construction, real in pattern, and exactly what
+the default rules catch. [COMMAND: the curl, the sha256sum
+--c, then ./gitleaks git --redact --verbose .] Red. It names the rule and
+the line, with the secret itself redacted. Undo the commit, scan again.
 [SCREEN: the green exit.] That loop, plant and catch, is the whole
 concept: the scan is not a promise, it is a test you can run."
 
@@ -150,7 +150,7 @@ before merging. Deliverable: the kit plus
   GITLEAKS_SHA256 551f6fc8...70eb, scan `gitleaks git --redact --verbose .`
   (verified 2026-12-02).
 - Planted secret for N07: AWS's published documentation example
-  (AKIAIOSFODNN7EXAMPLE), caught by gitleaks default rules, real in
+  (AKIAIOSFODNN7EXAMPLF - the AWS docs example with its last character changed, since gitleaks 8.30.1 allowlists EXAMPLE), caught by gitleaks default rules, real in
   pattern only. Filming must verify the local catch on camera before the
   take is accepted; gitleaks 8.30.1 linux_x64 tarball downloaded from the
   GitHub release with the same sha256 the workflow pins.
