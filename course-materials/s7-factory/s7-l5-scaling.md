@@ -60,9 +60,9 @@ Basic header, same loud failure."
 labels first.]
 N05: "A lock is only a lock if you look before you take it. So: GET the
 issue, read its labels. [TYPE, line by line.] If agent-running is already
-there, we print a receipt that says locked, by whom if Jira tells us, and we
-exit with a failure code - a refused lock must be loud, because in CI a
-quiet skip looks exactly like success. If the label is free, we PUT the
+there, we print a receipt that says refused, and we exit with a failure code -
+a refused lock must be loud, because in CI a quiet skip looks exactly like
+success. If the label is free, we PUT the
 update that adds it, and print the receipt: locked, the key, by us."
 
 [SCREEN: terminal: first run takes the lock; second identical run is
