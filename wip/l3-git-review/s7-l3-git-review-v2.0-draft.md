@@ -6,7 +6,7 @@
 
 **Slide 2 — The rule (only theory slide).** An agent works exactly like a
 junior teammate: its own branch factory/<ticket>, a pull request, required
-checks, and a human merge. A secrets scan runs on every push. No agent
+checks, and a human merge. A secret scan runs on every push. No agent
 merges its own code. [Diagram: agent branch -> PR -> checks (secrets scan,
 suite) -> human merge -> main.]
 
@@ -55,7 +55,7 @@ claim."
 
 [SCREEN: PR #3 checks tab: Gitleaks pass, 9 seconds. Then ci.yml, the
 gitleaks job.]
-N04: "Every push, a secrets scan. [ZOOM: the pinned version and its
+N04: "Every push, a secret scan. [ZOOM: the pinned version and its
 sha256 check in ci.yml.] The workflow downloads one exact gitleaks
 release and verifies its checksum before it runs - supply-chain hygiene
 in three lines. [ZOOM: gitleaks git --redact --verbose.] Default rules,
