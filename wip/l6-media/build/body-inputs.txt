@@ -1,0 +1,21 @@
+-loop 1 -t 4.5 -i ../cards/title.png
+-ss 2.5 -i ../takes/T1-runbook-playbook.mp4
+-loop 1 -t 25.013 -i ../stills/T1-last.png
+-ss 2.0 -i ../takes/T2-runbook-rendered.mp4
+-loop 1 -t 7.413 -i ../stills/T2-last.png
+-ss 2.0 -i ../takes/T3-jira-repair.mp4
+-loop 1 -t 19.553 -i ../stills/T3-last.png
+-ss 3.0 -t 8.0 -i ../takes/T4-empty-folder.mp4
+-ss 27.0 -i ../takes/T4-empty-folder.mp4
+-loop 1 -t 8.53 -i ../stills/T4-last.png
+-ss 2.0 -t 17.16 -i ../takes/T5-probe-sh.mp4
+-ss 2.0 -i ../takes/T5b-codex-doc.mp4
+-ss 1.5 -i ../takes/T6-probe-run.mp4
+-loop 1 -t 10.22 -i ../stills/T6-last.png
+-ss 2.0 -i ../takes/T7a-tokens-doc.mp4
+-ss 1.5 -i ../takes/T7b-runbook-rows.mp4
+-loop 1 -t 17.0 -i ../stills/T7b-last.png
+-ss 2.0 -t 20.0 -i ../takes/T8-drift-yml.mp4
+-loop 1 -t 14.6 -i ../stills/T8-last.png
+-loop 1 -t 6.0 -i ../cards/rule.png
+-loop 1 -t 12.04 -i ../cards/close.png
