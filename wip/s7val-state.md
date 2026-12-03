@@ -124,3 +124,12 @@
 - Loop gotcha: ffmpeg eats while-read stdin — ALWAYS -nostdin inside shell loops.
 - Final delays (abs ms): N01 18500, N02 45928, N03 72445, N04 105471, N05 154872, N06 190745, N07 224672, N08 243576, N09 306159, N10 337519, N11 365204. Outro bed delay 391633.
 - NEXT: assemble gatekeeper pack for 7.1 (per proven v2.0 pack pattern), report build+QA to parent, await STAMPED PASS before any Udemy action.
+
+## 20:53 MASKING FIX + RE-QA PASS (v2 of final)
+- QA of pack frames caught sbparimi UNMASKED at final abs 330 (green ladder) + 355 (red halt): takes s8-ladder-green/s9-halt had brief unrelabeled windows right after the watcher's 8s reloads; my "clean 3-19/340+" span checks sampled only relabeled moments. Lesson: for relabeled pages, sample the WHOLE used span (every 2s), not endpoints.
+- Fix: re-filmed both FINAL-STATE pages static (shot-static.mjs = relabel every 400ms, NO reload -> flicker impossible): takes s8-green2.mp4 (52.9s) + s9-red2.mp4 (51.6s), sampled 10-26s every 2s, all Factory Bot, avatars hidden, logged out.
+- EDL body-inputs.txt: seg21 s8-ladder-green 3+16 -> s8-green2 10+16; seg23 s9-halt 340+15.8 -> s9-red2 10+15.8. Dispatch span (s22) checked clean (VS Code terminal, no identity).
+- Body re-encoded identical duration 377.434s; remuxed; fix verified at abs 330/355 (Factory Bot).
+- FULL QA v2 PASS: framemd5 intro 19fe12c... + outro 89c76fe... match masters; silence only 14.2-18.5; blackdetect 0; N01-N11 -16.9..-17.1, intro -17.1, outro -17.1, full -17.0.
+- NEW sha256 7.1-v3.0.mp4 = 0a77c53599e7eaf054ec7d57df7e0899b5faa7c75a2c0371b4a825ff58f0050c (old 2500c242... SUPERSEDED).
+- NEXT: assemble + send gatekeeper pack (proven format: manifest+ffprobe.txt+join.sh+sha256-parts.txt+qa-frames.zip+narration.zip, then 15M parts one per message). QA frames refreshed post-fix (14 frames).
