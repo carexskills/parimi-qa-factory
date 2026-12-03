@@ -1,0 +1,34 @@
+Create these two files exactly as given, plus `playwright.config.ts`, then run `npm run test:smoke` once so we see the tests are found.
+
+File 1 of 3, `tests/smoke.spec.ts`:
+```ts
+import { expect, test } from '@playwright/test';
+
+// @smoke proves the environment is alive: the app answers its health check and serves its home page.
+test('health endpoint and home page respond', { tag: '@smoke' }, async ({ page, request }) => {
+  expect((await request.get('/api/health')).ok()).toBeTruthy();
+  expect((await page.goto('/'))?.ok()).toBeTruthy();
+});
+```
+
+File 2 of 3, `tests/readonly.spec.ts`:
+```ts
+import { expect, test } from '@playwright/test';
+
+// @readonly never writes: GET requests only. It is the only tag allowed on prod-sim.
+test('home page can be read without creating data', { tag: '@readonly' }, async ({ page }) => {
+  const response = await page.goto('/');
+  expect(response?.ok()).toBeTruthy();
+  await expect(page.locator('body')).toBeVisible();
+});
+```
+
+File 3 of 3, `playwright.config.ts`:
+```ts
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  use: { baseURL: process.env.BASE_URL ?? 'http://127.0.0.1:8788' },
+  reporter: 'list',
+});
+```

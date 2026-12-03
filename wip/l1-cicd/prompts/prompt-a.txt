@@ -1,0 +1,74 @@
+Create these six files exactly as given, with no changes, then list the environments directory.
+
+File 1 of 6, `environments/compose.yml`:
+```yaml
+services:
+  app:
+    image: ${APP_IMAGE:-100daysofxproject/parimipractice:1.0.0}
+    ports:
+      - "${HOST_PORT}:8787"
+    environment:
+      APP_ENV: "${APP_ENV}"
+      RESET_POLICY: "${RESET_POLICY}"
+      SEED_VERSION: "${SEED_VERSION}"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in the environment secrets file}"
+      PARIMIPRACTICE_TOTP_SECRET: "${PARIMIPRACTICE_TOTP_SECRET:?Set PARIMIPRACTICE_TOTP_SECRET in the environment secrets file}"
+    volumes:
+      - app-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  app-data:
+    name: "${DATA_VOLUME}"
+```
+
+File 2 of 6, `environments/preview.env`:
+```
+COMPOSE_PROJECT_NAME=parimi-preview
+HOST_PORT=8788
+DATA_VOLUME=parimi-preview-data
+APP_ENV=preview
+RESET_POLICY=after-branch-merge
+SEED_VERSION=v1
+```
+
+File 3 of 6, `environments/int.env`:
+```
+COMPOSE_PROJECT_NAME=parimi-int
+HOST_PORT=8789
+DATA_VOLUME=parimi-int-data
+APP_ENV=int
+RESET_POLICY=nightly
+SEED_VERSION=v1
+```
+
+File 4 of 6, `environments/uat.env`:
+```
+COMPOSE_PROJECT_NAME=parimi-uat
+HOST_PORT=8790
+DATA_VOLUME=parimi-uat-data
+APP_ENV=uat
+RESET_POLICY=on-request
+SEED_VERSION=v1
+```
+
+File 5 of 6, `environments/prod-sim.env`:
+```
+COMPOSE_PROJECT_NAME=parimi-prod-sim
+HOST_PORT=8791
+DATA_VOLUME=parimi-prod-sim-data
+APP_ENV=prod-sim
+RESET_POLICY=never
+SEED_VERSION=v1
+```
+
+File 6 of 6, `environments/secrets.example.env`:
+```
+JWT_SECRET=
+PARIMIPRACTICE_TOTP_SECRET=
+```

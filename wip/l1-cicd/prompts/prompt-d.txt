@@ -1,0 +1,123 @@
+Create `.github/workflows/promote.yml` exactly as given. Then print its job graph: the job names in the order they run.
+
+```yaml
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Image tag to promote'
+        required: true
+        default: '100daysofxproject/parimipractice:1.0.0'
+      qa_ref:
+        description: 'Branch or ref whose tests travel with the image'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.pin.outputs.digest }}
+    steps:
+      - id: pin
+        run: |
+          DIGEST=$(docker buildx imagetools inspect "${{ inputs.image }}" --format '{{.Manifest.Digest}}')
+          echo "digest=${{ inputs.image }}@${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Pinned ${{ inputs.image }} to ${DIGEST}"
+
+  preview:
+    needs: resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ inputs.qa_ref }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" > environments/preview.secrets.env
+      - run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up preview
+      - run: BASE_URL="http://127.0.0.1:8788" npx playwright test --grep @smoke --workers=2
+      - if: always()
+        run: bash scripts/env.sh down preview
+
+  int:
+    needs: preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ inputs.qa_ref }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" > environments/int.secrets.env
+      - run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up int
+      - run: BASE_URL="http://127.0.0.1:8789" npx playwright test --grep @smoke --workers=2
+      - if: always()
+        run: bash scripts/env.sh down int
+
+  uat:
+    needs: int
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ inputs.qa_ref }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" > environments/uat.secrets.env
+      - run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up uat
+      - run: BASE_URL="http://127.0.0.1:8790" npx playwright test --workers=2
+      - if: always()
+        run: bash scripts/env.sh down uat
+
+  prod-sim:
+    needs: uat
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ inputs.qa_ref }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: printf 'JWT_SECRET=%s\nPARIMIPRACTICE_TOTP_SECRET=%s\n' "${{ secrets.JWT_SECRET }}" "${{ secrets.PARIMIPRACTICE_TOTP_SECRET }}" > environments/prod-sim.secrets.env
+      - run: APP_IMAGE="${{ needs.resolve.outputs.digest }}" bash scripts/env.sh up prod-sim
+      - run: BASE_URL="http://127.0.0.1:8791" npx playwright test --grep @readonly --workers=2
+      - if: always()
+        run: bash scripts/env.sh down prod-sim
+
+  summary:
+    needs: [preview, int, uat, prod-sim]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          {
+            echo "### Promotion record"
+            echo ""
+            echo "Image: \`${{ needs.resolve.outputs.digest }}\`"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| preview | ${{ needs.preview.result }} |"
+            echo "| int | ${{ needs.int.result }} |"
+            echo "| uat | ${{ needs.uat.result }} |"
+            echo "| prod-sim | ${{ needs.prod-sim.result }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+```
