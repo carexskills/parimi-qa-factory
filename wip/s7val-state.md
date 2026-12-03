@@ -140,3 +140,15 @@
 - Full-file sha256 0a77c53599e7eaf054ec7d57df7e0899b5faa7c75a2c0371b4a825ff58f0050c. Join verified locally (cat part-* | sha256sum matches).
 - 20MB/message attachment cap: manifest+narration had to split (narration.zip 14M + qa-frames 6.3M > 20M).
 - NEXT: await gatekeeper verdict. If STAMPED PASS with sha match -> Sam confirms specific replacement, then uploader handoff. If fail note -> fix per feedback. Then 7.2 v3.0 (same pipeline; draft next while waiting? parent decides order).
+
+## 21:01 GATEKEEPER FAIL #1 (7.1 v3.0) - fix plan
+- Verdict (parent 20:59): NOT PASSED sha 0a77c535. (1) encoding: B-frames, 2 neg DTS, start 0.021, no bt709, keyframe gap 4.3s. (2) freezedetect: 352s frozen in 28 runs; target no frozen run >~8s outside title/close cards. (3) title beat 4.3s OK. (4) parent 21:00: intro/outro masters CLEARED (all frames match) - keep both UNTOUCHED.
+- B-frame analysis: final's 514 B-frames = EXACTLY intro master 264 + outro master 250. body-v = 0 B (192 I + 11131 P). Masters stay untouched per parent -> residual B-frames unavoidable; manifest will state they come only from the approved masters.
+- Fixable without touching masters: bt709 via h264_metadata bitstream filter on COPIED streams (pixel-identical, framemd5 unchanged); timestamps/neg DTS via remux flags; body already -bf 0 -g 60.
+- Freeze map (freezedetect d=4): S1 preview take ~35s frozen (scroll too sparse), s1-last hold 15.1 (still), S2-S7 terminal/editor waits 15-20s each, S7 yml view 41.4s (worst), green page 16s, red page 15.8s, dispatch ~12.8s. Close card 27.5 exempt.
+- Duration LOCKED at ~377.4s (narration 354.8s + gaps fills the body; cannot cut time). Fix = moving pixels, not cuts:
+  1. RE-FILM S1 preview 40s with continuous scripted scroll (shot-s1b.mjs, wheel steps every ~120ms, logged out, relabel, run 46315811739).
+  2. s1-last hold: zoompan slow push 1.00->1.06.
+  3. All take segments with frozen runs: gentle animated drift zoom (scale 110% + time-varying crop ~1px/frame) so pixels never freeze; segments s3-s17, s21, s22, s23 (NOT s18-s20 progression <8s, NOT cards).
+  4. Keep EDL durations + narration delays unchanged.
+- NEXT RUN: re-film S1, rebuild body-filter with drift zoom, re-encode body (one pass), remux (masters copy + h264_metadata bt709 + ts fix), full QA incl freezedetect (~0 runs >8s outside cards), new pack with per-frame md5 lists (item 4), new sha, send.
