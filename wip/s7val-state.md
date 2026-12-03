@@ -133,3 +133,10 @@
 - FULL QA v2 PASS: framemd5 intro 19fe12c... + outro 89c76fe... match masters; silence only 14.2-18.5; blackdetect 0; N01-N11 -16.9..-17.1, intro -17.1, outro -17.1, full -17.0.
 - NEW sha256 7.1-v3.0.mp4 = 0a77c53599e7eaf054ec7d57df7e0899b5faa7c75a2c0371b4a825ff58f0050c (old 2500c242... SUPERSEDED).
 - NEXT: assemble + send gatekeeper pack (proven format: manifest+ffprobe.txt+join.sh+sha256-parts.txt+qa-frames.zip+narration.zip, then 15M parts one per message). QA frames refreshed post-fix (14 frames).
+
+## 20:57 GATEKEEPER PACK SENT (7.1 v3.0)
+- Pack dir ~/qa/film-l1/build/pack/: ffprobe.txt, join.sh, sha256-parts.txt, qa-frames.zip (14 frames), narration.zip (N01-N11), part-00..03 (split -b 15M -d).
+- Sent to parent 20:55-20:57 in 7 messages: manifest, narration.zip, 4 parts, + a correction message with the 4 part shas (shell substitution failed in part messages; part shas: part-00 9355cdd5..., part-01 fad700d0..., part-02 f5065ba3..., part-03 3fe8b02d...; also in attached sha256-parts.txt).
+- Full-file sha256 0a77c53599e7eaf054ec7d57df7e0899b5faa7c75a2c0371b4a825ff58f0050c. Join verified locally (cat part-* | sha256sum matches).
+- 20MB/message attachment cap: manifest+narration had to split (narration.zip 14M + qa-frames 6.3M > 20M).
+- NEXT: await gatekeeper verdict. If STAMPED PASS with sha match -> Sam confirms specific replacement, then uploader handoff. If fail note -> fix per feedback. Then 7.2 v3.0 (same pipeline; draft next while waiting? parent decides order).
