@@ -1,0 +1,65 @@
+frame:1005 pts:514883  pts_time:33.521
+lavfi.freezedetect.freeze_start=30.521
+frame:1046 pts:535875  pts_time:34.8877
+lavfi.freezedetect.freeze_duration=4.36667
+lavfi.freezedetect.freeze_end=34.8877
+frame:2804 pts:1435981 pts_time:93.4883
+lavfi.freezedetect.freeze_start=90.4883
+frame:2914 pts:1492301 pts_time:97.155
+lavfi.freezedetect.freeze_duration=6.66667
+lavfi.freezedetect.freeze_end=97.155
+frame:3792 pts:1941842 pts_time:126.422
+lavfi.freezedetect.freeze_start=123.422
+frame:3810 pts:1951058 pts_time:127.022
+lavfi.freezedetect.freeze_duration=3.6
+lavfi.freezedetect.freeze_end=127.022
+frame:4682 pts:2397527 pts_time:156.089
+lavfi.freezedetect.freeze_start=153.089
+frame:4689 pts:2401111 pts_time:156.322
+lavfi.freezedetect.freeze_duration=3.23333
+lavfi.freezedetect.freeze_end=156.322
+frame:5235 pts:2680663 pts_time:174.522
+lavfi.freezedetect.freeze_start=171.522
+frame:5252 pts:2689367 pts_time:175.089
+lavfi.freezedetect.freeze_duration=3.56667
+lavfi.freezedetect.freeze_end=175.089
+frame:5472 pts:2802018 pts_time:182.423
+lavfi.freezedetect.freeze_start=179.423
+frame:5562 pts:2848098 pts_time:185.423
+lavfi.freezedetect.freeze_duration=6
+lavfi.freezedetect.freeze_end=185.423
+frame:5772 pts:2955618 pts_time:192.423
+lavfi.freezedetect.freeze_start=189.423
+frame:5778 pts:2958690 pts_time:192.623
+lavfi.freezedetect.freeze_duration=3.2
+lavfi.freezedetect.freeze_end=192.623
+frame:6410 pts:3282274 pts_time:213.69
+lavfi.freezedetect.freeze_start=210.69
+frame:6412 pts:3283298 pts_time:213.756
+lavfi.freezedetect.freeze_duration=3.06667
+lavfi.freezedetect.freeze_end=213.756
+frame:6687 pts:3424098 pts_time:222.923
+lavfi.freezedetect.freeze_start=219.923
+frame:6777 pts:3470178 pts_time:225.923
+lavfi.freezedetect.freeze_duration=6
+lavfi.freezedetect.freeze_end=225.923
+frame:7287 pts:3731298 pts_time:242.923
+lavfi.freezedetect.freeze_start=239.923
+frame:7335 pts:3755874 pts_time:244.523
+lavfi.freezedetect.freeze_duration=4.6
+lavfi.freezedetect.freeze_end=244.523
+frame:9170 pts:4695399 pts_time:305.69
+lavfi.freezedetect.freeze_start=302.69
+frame:9251 pts:4736871 pts_time:308.39
+lavfi.freezedetect.freeze_duration=5.7
+lavfi.freezedetect.freeze_end=308.39
+frame:9401 pts:4813671 pts_time:313.39
+lavfi.freezedetect.freeze_start=310.39
+frame:9406 pts:4816231 pts_time:313.557
+lavfi.freezedetect.freeze_duration=3.16667
+lavfi.freezedetect.freeze_end=313.557
+frame:10689 pts:5473137 pts_time:356.324
+lavfi.freezedetect.freeze_start=353.324
+frame:11364 pts:5818737 pts_time:378.824
+lavfi.freezedetect.freeze_duration=25.5
+lavfi.freezedetect.freeze_end=378.824

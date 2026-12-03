@@ -236,3 +236,12 @@
 - body-l2-v3.mp4 = 364.6s. Freeze scan n=-80dB d=3: max run 6.7s outside cards; close-card tail exempt. STANDARD MET.
 - NEXT RUN: audio mix (10 narration WAVs, delays in EDL plan: body-relative N01 5.5, N02 55, N03 74.5, N04 117, N05 138, N06 164.5, N07 174.5, N08 270, N09 296, N10 338.5; +14.2s intro offset; gains to -17 LUFS in summary; beds like 7.1; total ~401.3s) → mux intro/body/outro per v3.1 recipe → full QA → playback evidence → gatekeeper pack → parent.
 - NOTE body is 0.27s shorter than EDL plan from 233.7 on (s16 12.47 vs 12.73) — shift N08/N09/N10 delays -0.27s.
+
+## 00:55 — 7.2 v3.0 FINAL BUILT + QA GREEN
+- 7.2-v3.0.mp4 = 391.02s. bt709 tv tags (h264_metadata bsf on stream copy), start 0.021 edit-list, 2 residual neg dts (intro head, -0.046/-0.012; 7.1 had 1 accepted).
+- Audio: 10 narration lines at planned offsets (N07 moved to 197.0s abs to clear N06 overlap), overall -2.5dB trim, ambient body bed added (-30dB looped intro music, fades) because stamped 7.1 has ZERO >=6s silence and our sparse VO left 30s+ dead air. Result: -17.2 LUFS / -2.4 dBTP / 0 silence hits.
+- GOTCHA: ffmpeg aloop=loop=-1:size=2e9 hangs the mux (99% CPU, no output). Use -stream_loop into a premade bed wav instead.
+- framemd5-final UNCHANGED across audio-only remix (video packets bit-identical). Intro/outro frames == masters (426/426, 366/366).
+- Playback evidence re-filmed on final file (Chrome autoplay, no clicks — click TOGGLES pause): probe t=35.9 playing, body Jira scene verified visually.
+- Pack: ~/qa/film-l1/build/pack-l2/ + wip/l2-media/pack-l2/ (parts 5x9.7MB, join.sh, shas, ffprobe, framemd5 x3, freeze-final, evidence mp4, narration.zip, qa-frames.zip, manifest.md).
+- NEXT: send pack to parent (attachment batches), await STAMPED PASS. Then 7.3.
