@@ -152,3 +152,12 @@
   3. All take segments with frozen runs: gentle animated drift zoom (scale 110% + time-varying crop ~1px/frame) so pixels never freeze; segments s3-s17, s21, s22, s23 (NOT s18-s20 progression <8s, NOT cards).
   4. Keep EDL durations + narration delays unchanged.
 - NEXT RUN: re-film S1, rebuild body-filter with drift zoom, re-encode body (one pass), remux (masters copy + h264_metadata bt709 + ts fix), full QA incl freezedetect (~0 runs >8s outside cards), new pack with per-frame md5 lists (item 4), new sha, send.
+
+## 21:02 GATEKEEPER RULING 2 (encoding + freeze approach)
+- Masters stay bit-identical; B-frames inside them ACCEPTED as documented exception (also master keyframe gaps 4.3/3.8s). Joined-file requirements: start_time 0.000, ZERO negative DTS (timestamp shift at concat, no master re-encode), masters framemd5-identical, bt709 tags everywhere (bitstream filter on masters, tags incl range on body), body: no B-frames, keyframes <=2s, constant 30fps.
+- Playback evidence REQUIRED: Chrome/Safari playback of joined file through intro (picture+audio) - plan: play final in Chrome on :99, x11grab the playback incl. tab audio indicator, attach clip.
+- FREEZE RULING: real live motion with raw-capture evidence, NOT only drift zoom. Re-film where needed.
+- S1 preview RE-FILMED: s1-preview2.mp4 (42.1s, continuous wheel scroll ~4px/140ms + relabel, logged out). Pushed.
+- Freeze map per body section (body = abs-14.2): S1 3.5-43.5 (3 runs, ~40s), hold 43.5-58.7, S2 61.6-91.5 (3 runs ~29s), S3 91.5-131.6 (3 runs), S4 132.6-153 (2 runs), S5 155.9-200.1 (3 runs), S6 200.1-216.4 (12-16s: playwright run output static!), S7 228.9-291.1 (13.2 + 41.4s static yml view), S8 295.5-302.1 (6.7 ok) + 306.1-322.1 (green 16s), S9 322.9+ (dispatch ~12.8) + red 15.8. Close exempt.
+- RE-FILM LIST (all cheap, no Codex/GitHub runs except S2 npm): S2 npm with visible spinner/progress (TTY --progress); cycle tails S3/S4/S5/S7 = live scroll-throughs of the files Codex wrote (in VS Code, cursor blink + scroll); S6 smoke re-run with list reporter + visible activity; green/red pages with micro-scroll drift (real wheel events). Raw takes = the motion evidence.
+- NEXT RUN: re-film S2 -> S6 -> cycle tails -> green/red -> rebuild EDL (same durations, same narration delays) -> body encode (-bf 0 -g 60 -r 30 bt709 full tags) -> mux (masters copy + h264_metadata bt709 + ts zero fix) -> QA (freezedetect target ~0 runs >8s outside cards, framemd5, loudness, black) -> playback evidence clip -> pack w/ per-frame md5 lists -> send.
