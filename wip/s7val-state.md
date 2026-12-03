@@ -63,3 +63,9 @@
 - CODEX SANDBOX: codex runs commands via `bash -lc` (login shell: .bashrc NOT read unless .profile sources it — use ~/.local/bin symlink + docker context, not PATH/DOCKER_HOST exports). workspace-write sandbox BLOCKS unix-socket connects: ~/qa/codex-home/config.toml now has top-level `sandbox_mode = "danger-full-access"` (watch TOML table placement!). First S4 take failed exit 127 (docker not found), second failed exit 1 (sandbox denied socket); third passed.
 - Codex usage: ~6.8k tokens per cycle. Allowance fine.
 - Next: S5 (cycle C: prompt-c.txt = 2 specs + playwright.config.ts). NOTE S5 may need network (npx playwright test in S6) — sandbox danger-full-access covers it.
+
+## 18:31 S5 prep: smoke-run strategy
+- prompt-c.txt asks Codex to write tests/smoke.spec.ts + tests/readonly.spec.ts + playwright.config.ts, then run `npm run test:smoke` once. Config default BASE_URL = http://127.0.0.1:8788 (preview port).
+- Risk: with nothing on 8788 the run goes red AND Codex (danger-full-access) may drift on camera (trying to start docker itself).
+- Plan for next run: fetch image 100daysofxproject/parimipractice:1.0.0 via Docker Hub registry API (anonymous token CONFIRMED working; manifest v2, single arch), extract layers with `tar --no-same-owner` (rootless single-uid map cannot chown, so no docker pull), run the app NATIVELY with node on 127.0.0.1:8788 using preview.env values (+ preview.secrets.env if needed). Then film S5: smoke run goes GREEN, no drift. S6 (BASE_URL=live site) unchanged. If native start fails, film S5 accepting a red "tests found" run (narratively feeds N07) but watch Codex for drift.
+- Docker Hub API recipe: token from https://auth.docker.io/token?service=registry.docker.io&scope=repository:100daysofxproject/parimipractice:pull ; GET https://registry-1.docker.io/v2/100daysofxproject/parimipractice/manifests/1.0.0 (Accept manifest.v2+json) -> config blob + layer blobs under /blobs/<digest>.
