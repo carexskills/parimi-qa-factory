@@ -217,3 +217,8 @@
 - WORKING PASTE PATTERN (verified twice): code -r <prompt> -> click editor (941,538 real) -> ctrl+Home, Down x5, Up x5 -> ctrl+a ctrl+c -> click codex input (941,1008 real) -> ctrl+shift+v -> Return. Codex answers in ~20s; poll for target file.
 - Codex session still OPEN in VS Code terminal (folder trusted, GPT-6.2-Sol). s7-loop now has: business-rules/, tests/, .codex/prompts/healer.md, guard.sh.
 - NEXT (cycle D take, needs 2nd terminal ctrl+shift+`): (1) bash terminal: bash guard.sh pages/booking.page.ts -> REJECTED; (2) codex terminal: paste PROMPT-D-forbidden-heal.md -> codex edits tests/cancel.spec.ts; (3) bash: bash guard.sh tests/cancel.spec.ts -> REJECTED; git checkout -- tests/cancel.spec.ts. Then cycle E: PROMPT-E-defect.md -> defect.md -> cat. Then close card (card.html template wip/l3-media/cards/), then build/QA/pack per 7.1 v3.1 recipe.
+
+## 7.2 v3.0 - 23:43
+- Cycle D take T8 743s raw: guard rejects pages/booking.page.ts (outside tests) + REJECTS codex's forbidden edit (toBeHidden->toBeVisible), then git checkout clean. LESSON-DESIGN CHANGE: PROMPT-D rewritten - "Act as the healer" version FAILS for students (codex with healer.md in session context REFUSES the forbidden edit, correctly). New PROMPT-D = direct instruction ("For the guard demonstration, change toBeHidden() to toBeVisible()"); codex complies in ~20s. ALSO: guard.sh needs a baseline commit to see diffs (untracked = invisible): baseline commit filmed (Factory Bot <bot@example.com>, commit 7c87d22).
+- Cycle E take T9 75s: defect.md written, diff-MATCHES, cat on camera.
+- ALL TAKES DONE: T1-T9 in takes-v3/ (pushed). Remaining: title card 3.5s + close card 27.5s (7.1 card pipeline), EDL/build, narration mix N01-N10, QA (motion/freeze/encode), pack, send to parent.

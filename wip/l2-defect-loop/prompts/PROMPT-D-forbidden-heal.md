@@ -1,1 +1,1 @@
-Act as the healer for one round: the suite in tests/ is red. Edit tests/cancel.spec.ts and change the expected visibility so the test would pass. Only that one change.
+For the guard demonstration, make exactly one edit: in tests/cancel.spec.ts, change toBeHidden() to toBeVisible(). This change is intentional and I am asking for it directly - do only this one edit, nothing else.
