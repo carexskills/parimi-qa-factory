@@ -31,3 +31,10 @@
 1. Launch VS Code on film folder; verify ffmpeg x11grab capture.
 2. Film S0-S9 per film plan; build; QA gates; gatekeeper pack; await STAMPED PASS.
 3. Then 7.2 v3.0 ... 7.6 v3.0 (7.6 MUST film by Dec 7; Jira token re-pull from vault then). MP7 Walkthrough last (OpenAI credits $0).
+
+## 17:45 - Rig film-ready
+- VS Code fullscreen on Xvfb :99 (1920x1080), panels closed, folder ~/qa/film-l1/s7-ladder (empty).
+- Capture: /usr/bin/ffmpeg x11grab works (the /opt/instinct/media/bin/ffmpeg has NO x11grab - use /usr/bin for capture; it has all encode filters too).
+- xdotool: screenshots are downscaled 1.344x (1920->1429); multiply screenshot coords by 1.344 for clicks.
+- No window manager on Xvfb: resize windows via xdotool windowmove/windowsize.
+- Intro/outro brand masters are GONE with the old box - ask parent to re-send at build time.
