@@ -203,3 +203,11 @@
 - All 7 pack messages sent: manifest/shas/join/ffprobe, framemd5 lists + qa-frames.zip, playback-evidence.mp4, parts 00-03 with per-part sha256. Final sha 749b545a.
 - Recurring wake wakeschedule-01M8YAPG4MC38DYNJ0YQWJWXFF DELETED; verdict arrives as parent message which wakes me.
 - NEXT: await gatekeeper. If PASS: parent gets verbatim STAMPED PASS -> Sam confirms replacement -> upload. If FAIL: fix per ruling, rebuild, new sha, new pack.
+
+## 7.2 v3.0 - 23:26
+- Filebin for 7.1 v3.1 (Sam's choice, explicit): https://filebin.net/s7l1v312315/7.1-v3.1.mp4 uploaded, download-back sha-verified vs stamped 749b545a. Bin expires 2026-12-10. Sent to parent with course/section/lesson titles.
+- Narration N01-N10 parked: ~/qa/film-l1/build/audio/l2/ + wip/l2-media/narration-v3/. Durations 9.4-20.8s, total 143.9s.
+- Rig Jira sign-in DONE: vault "Atlassian Jira (Skills In Action)" via vault write-file -> playwright persistent profile ~/qa/film-l1/prof-jira (skillsinaction-pp.atlassian.net). Script ~/qa/film-l1/s7-ladder/jira-preview.mjs (relabel sbparimi only; dismisses cookie banner).
+- Takes filmed (takes-v3/, pushed): T1-jira 37s (live PP-10 wiggle), T2-runred 28.7s (46618077052), T3-rungreen 25.8s (46628160586), T4-setup 45.9s (mkdir/git init/npm i/playwright install in ~/qa/film-l1/l2-app/s7-loop), T5-cycleA 301s RAW (contains 2 failed-paste spans to CUT: (a) paste went to editor b/c xdotool coords were screenshot-coords not real (x1.344), (b) codex TUI needs ctrl+shift+v not ctrl+v (ctrl+v = image paste)). Good span: codex submit ~last 100s incl. files written in ~20s + review scrolls at end.
+- Rig gotchas learned: ctrl+grave TOGGLES panel (don't use to focus); click terminal at real coords (screenshot x1.344); VS Code launch needs env DISPLAY=:99; PS1 shows stale env name "s7-ladder" - ignore, tab title + cwd are truth.
+- NEXT: cycles B (healer), C (guard)+D (forbidden heal -> guard rejects -> git checkout), E (defect.md) in the SAME codex session (still open in VS Code terminal, s7-loop). Paste pattern: code -r prompt file, ctrl+a ctrl+c in editor, click terminal REAL coords, ctrl+shift+v, Return. Then close card, build/QA/pack like 7.1 v3.1.
