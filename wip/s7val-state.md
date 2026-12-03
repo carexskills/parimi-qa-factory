@@ -95,3 +95,10 @@
 - Takes: s8-ladder.mp4 (900s, push+dispatch+ladder progression; relabel "Factory Bot" worked after page settled), s8-ladder-green.mp4 (131s, static ALL-GREEN page, clean relabel). Discarded s8-ladder-b (sbparimi visible between reloads).
 - FIX in shot-s8.mjs: reload every ~8s with relabel every 700ms (was relabel-then-reload every 4s, which left an unrelabeled window after each reload).
 - VS Code window OOM-killed during S8 (code 9); dialog dismissed; 1250MB free after killing chrome+captures. For S9 terminal-on-camera: relaunch VS Code --disable-gpu or use xterm.
+
+## 19:27 S9 DONE - all 7.1 takes complete (S1-S9)
+- Halt run 47172606099 (NOT 471726099 - misread a digit off the terminal; real ID from `gh run list`). Dispatch of image=100daysofxproject/parimipractice:9.9.9-bogus qa_ref=main: FAILURE in 23s, resolve red 7s (Process completed with exit code 1 - docker buildx imagetools inspect on bogus tag), preview/int/uat/prod-sim SKIPPED 0s, summary green 2s.
+- Take: s9-halt.mp4 (419s, sha e9a204bf...): VS Code terminal dispatch + watcher on run page. NOTE FOR EDIT: ~4 min of 404 page between dispatch and red page (wrong run ID in first watcher launch) - cut that stretch; dispatch and red-page portions are clean.
+- VS Code pkill'd mid-S9 for memory (crash dialog dismissed on camera... dialog appeared at 19:24 in 404 stretch - also in the cut zone).
+- shot-s9.mjs = shot-s8.mjs with run URL 47172606099 (relabel every 700ms, reload ~8s).
+- 7.1 v3.0 ALL TAKES DONE: s1-preview, s2-setup, s3-cycle-a, s4-cycle-b, s5-cycle-c(+tail), s6-live-smoke, s7-cycle-d, s8-ladder(+green), s9-halt. Next per plan: build/QA -> gatekeeper pack for 7.1.
