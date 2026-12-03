@@ -77,3 +77,9 @@
 - OOM WARNING: box has 2GB RAM. Stale S1 chrome (12 procs, headed playwright from shot-s1.mjs) + dockerd + workerd + VS Code + codex + ffmpeg => swap thrash, x11grab grabs hang, keystrokes delayed. Killed S1 chrome after S5. ALWAYS kill leftover chrome/playwright browsers after each segment. Single-frame grabs may hang under load: retry after killing chrome, or read frames from the take file itself (-sseof).
 - Codex usage: 8.6k tokens cycle C. Allowance fine.
 - Next: S6 (BASE_URL=https://parimipractice.sites.tab.bot npx playwright test --grep @smoke in terminal, green) then S7 (cycle D).
+
+## 18:54 S6 + S7 filmed + verified
+- S6 take: `wip/l1-cicd/takes/s6-live-smoke.mp4` (89s): typed `BASE_URL=https://parimipractice.sites.tab.bot npx playwright test --grep @smoke` in terminal, GREEN (1 passed 10.3s, list reporter, test name visible).
+- S7 take: `wip/l1-cicd/takes/s7-cycle-d.mp4` (~130s): prompt-d in editor → paste (4383 chars) → Codex writes .github/workflows/promote.yml + prints job graph "resolve → preview → int → uat → prod-sim → summary" → ls .github/workflows → promote.yml in editor. File byte-matches prompt-d. Codex usage 8.9k tokens.
+- dockerd killed after S6 (not needed for S7-S9, all cloud-side). wrangler app still running on 8788 (keep for S5 retakes; kill before S8 if memory tight).
+- Next: S8 (push s7-ladder content to carexskills/s7-ladder-demo main, gh workflow run promote.yml -f image=100daysofxproject/parimipractice:1.0.0 -f qa_ref=main, watch ladder green in browser logged-OUT public page), then S9 (bogus tag dispatch → resolve red, downstream skipped).
