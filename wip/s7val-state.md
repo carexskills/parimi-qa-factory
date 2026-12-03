@@ -245,3 +245,12 @@
 - Playback evidence re-filmed on final file (Chrome autoplay, no clicks — click TOGGLES pause): probe t=35.9 playing, body Jira scene verified visually.
 - Pack: ~/qa/film-l1/build/pack-l2/ + wip/l2-media/pack-l2/ (parts 5x9.7MB, join.sh, shas, ffprobe, framemd5 x3, freeze-final, evidence mp4, narration.zip, qa-frames.zip, manifest.md).
 - NEXT: send pack to parent (attachment batches), await STAMPED PASS. Then 7.3.
+
+## 01:00 — GATEKEEPER v3.0 RULINGS → v3.1 plan
+Ruling 1: REMOVE music bed (Sam dislikes music under narration). Meet silence limit by TIGHTENING THE EDIT or planned beats with on-screen prompt.
+Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re-record after draft cleared. (Parent told me NOT to send remaining v3.0 pack parts.)
+- Pack delivery: parent has manifest/shas/ffprobe/freeze + part00 only. Rest held.
+- Jira draft clearing attempts ALL failed: tag click (local only, returns on reload even after 6s sync wait), localStorage/sessionStorage clear, editor Cancel (button only exists while editor open; editor no longer opens from description clicks), network capture on tag click shows NO discard API call (telemetry only). Server-side draft persists.
+- v3.1 Jira plan: SAVE the identical description text (draft becomes published → tag gone permanently). Side effect: ticket "Updated" timestamp becomes current. Then re-film T1i with jira-preview6.mjs tour, rebuild s01 WITHOUT mask. If Sam/gatekeeper objects to the timestamp bump, alternative = keep mask (it was invisible in QA frames).
+- v3.1 silence plan: current VO gaps (body-rel): 23.2→55 (31.8s), 65.8→74.5 (8.2), 86.3→117 (30.7), 129.8→138 (8.4), 147.4→164.5 (17.1), 193.8→269.7 (75.9!!), 284.1→295.7 (11.6), 314.3→338.2 (23.9). All must go <6s. Approach: compress sections (preview 50s→~27s: s01 12s, s02 6s @1.6, s03 5s @1.5; setup 24s→~15s; cycle A 46s→~30s; cycle B ~30s; cycle C 50s→~26s; guard proof 70s→~55s; cycle E 46s→~30s) and re-place lines onto adjacent footage so each line starts <6s after the previous ends. Target body ~230-260s. Rebuild segments from takes (all takes still local + wip), new audio offsets, remix WITHOUT bed (keep -2.5dB trim), full QA, fresh pack + sha, send as v3.1.
+- mux recipe v3.1 = mux-l2.sh MINUS the bedbody input + audio-filter without bedbody line; bedbody.wav no longer used.
