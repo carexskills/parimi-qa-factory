@@ -44,3 +44,8 @@
 - S2 s2-setup.mp4 (164s raw, speed-ramp in edit): empty folder ls, npm init -y, npm i -D @playwright/test, npx playwright install chromium (cache hit), npm pkg set 3 scripts, cat package.json. Neutral PS1 's7-ladder $'.
 - Rig learnings: VS Code needs --disable-gpu on relaunch (blank window otherwise); click coords = screenshot coords x 1.344 (screenshots downscaled to 1429x804); terminal at real y~900; settings disable Copilot/AI (chat.disableAIFeatures etc.) else sign-in modals pop; terminal.integrated.suggest off (typed text lands in suggest UI otherwise); capture ffmpeg = /usr/bin/ffmpeg; kill capture with pkill -INT (clean mp4 finalize).
 - TODO next: S3-S5 Codex cycles (A env files, B env.sh, C specs), S6 local proof vs live site, S7 cycle D, S8 push+dispatch green ladder, S9 bogus-tag halt. Then build+QA+gatekeeper.
+
+## 18:07 - Codex TUI paste mechanics proven
+- Codex TUI runs fine in the VS Code terminal (GPT-6.2-Sol, cwd ~/qa/film-l1/s7-ladder). Launch: CODEX_HOME=/home/sandbox/qa/codex-home ~/qa/tools/codex/node_modules/.bin/codex
+- Paste recipe: clipboard and paste must be in the SAME bash call (runtime kills detached children between calls, taking xclip's selection with it): printf ... | xclip -selection clipboard -loops 1 & ; xdotool click composer (real ~700,985) ; ctrl+shift+v.
+- Probe text cleared from composer after test (ctrl+a, Delete).
