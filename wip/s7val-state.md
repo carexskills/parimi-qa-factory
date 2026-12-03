@@ -108,3 +108,10 @@
 - EDL in wip/l1-media/body-inputs.txt + body-filter.txt (25 segments, v2.0 concat pattern). Segment map: title 3.5 / S1 take 40s + s1-last hold 15.1 / S2 5x / S3 rt18+8x+rt8 / S4 rt14+11x+rt15.2 / S5 rt10+30x+rt10.5 / S6 2x typing+rt run / S7 rt12+6.7x+rt39.4 / S8 push11+progression2+2+green16 / S9 dispatch12+red15.8 / close 27.5. Body ~377s.
 - Verified clean spans: s8-ladder 540-542 + 688-690 rendered (Factory Bot), 626-640 has UNRELABELED sbparimi (avoid!), 332 blank; s9 red page clean from 340s; s8-green 3-19 clean all-green.
 - body-v.mp4 encode LAUNCHED 19:43 (x264 medium crf18 bf0 g60 yuv420p, video only; ~4x speed, ETA ~2min). NEXT: verify body (duration 377.4, spot frames), then audio mix (delays ms: N01 4300 N02 32320 N03 59500 N04 92500 N05 142600 N06 177800 N07 211300 N08 229600 N09 291600 N10 322900 N11 351600; gains g=-20.0-mono_I per WAV via ebur128; beds from intro/outro masters; amix normalize=0), final concat intro/body/outro (+faststart), QA (framemd5 intro/outro vs masters, silencedetect, ebur128 -17.0/-17.1).
+
+## 19:56 FINAL MUX DONE (7.1 v3.0)
+- 7.1-v3.0.mp4: 403.856s, 54.8MB. Video = concat demuxer (intro master + body-v 377.4s + outro master), video stream copy; audio = filter_complex mix, aac 192k, +faststart.
+- audio-filter.txt rebuilt DETERMINISTICALLY in python (sed index shifting cascaded twice — do not sed-renumber filtergraphs; regenerate). Final map: [1:a]=intro bed -6.3dB, [2:a]=outro bed -5.3dB delayed 391.6s, [3..13:a]=N01..N11 (edge-trim -35dB both ends via silenceremove+areverse, pan dual-mono, gains -3.1..-4.4, abs delays body+14.2s), amix inputs=13 normalize=0, apad/atrim 403.8.
+- Sanity: '[2:a]' exactly once; intro I=-17.2, outro I=-17.2 (target -17.1, outro matches music not voice); N01 rough window -17.5 (window incl gaps; tight-window QA pending).
+- ffmpeg ebur128 has NO mono= option on this box: measure plain ebur128 on mono WAVs directly (they are mono 24k); g = -20.0 - mono_I.
+- NEXT: QA framemd5 intro/outro vs masters; silencedetect -35dB d=2 (expect only ~5s title beat); tight ebur128 per narration section (-17.0±0.1); then push + report parent; then gatekeeper pack.

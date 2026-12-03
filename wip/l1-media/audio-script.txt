@@ -1,0 +1,28 @@
+INPUTS: -i /home/sandbox/qa/film-l1/brand/SIA_intro_new.mp4 \
+  -i /home/sandbox/qa/film-l1/brand/SIA_outro_new.mp4 \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N01.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N02.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N03.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N04.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N05.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N06.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N07.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N08.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N09.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N10.wav \
+  -i /home/sandbox/qa/repo-wip/wip/l1-cicd/narration/N11.wav
+
+[0:a]volume=-6.3dB[bed0];
+[1:a]volume=-5.3dB,adelay=391600|391600[bed1];
+[2:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-4.2dB,adelay=18500|18500[n01];
+[3:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-4.4dB,adelay=46520|46520[n02];
+[4:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-3.7dB,adelay=73700|73700[n03];
+[5:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-3.1dB,adelay=106700|106700[n04];
+[6:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-4.2dB,adelay=156800|156800[n05];
+[7:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-4.0dB,adelay=192000|192000[n06];
+[8:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-4.1dB,adelay=225500|225500[n07];
+[9:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-3.8dB,adelay=243800|243800[n08];
+[10:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-3.6dB,adelay=305800|305800[n09];
+[11:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-3.7dB,adelay=337100|337100[n10];
+[12:a]aresample=48000,silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse,pan=stereo|c0=c0|c1=c0,volume=-3.5dB,adelay=365800|365800[n11];
+[bed0][bed1][n01][n02][n03][n04][n05][n06][n07][n08][n09][n10][n11]amix=inputs=13:normalize=0,aresample=48000,apad,atrim=0:403.8[aout]
