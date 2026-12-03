@@ -228,3 +228,11 @@
 - body-l2.mp4 built: 473.6s, 25 segments (build-l2-body2.sh: per-segment mezzanine + stream-copy concat; v1 single-graph OOM-killed). VS Code + chrome killed for RAM. Encode spec: -bf 0 -g 60 -r 30 bt709 tags tv range, crf 19 medium.
 - EDL spans (take-relative): T5: 6-26 prompt scroll, 205-232 codex launch+trust (x1.4), 248-280 paste+work (x1.3), 280-301 review; T8: 80-98 guard1, 340-380 baseline commit (x2.2), 628-648 promptD, 648-668 codex edit (x1.4), 680-702 guard2, 702-728 checkout (x1.3). Accident spans cut. Others: full-take mid spans.
 - NEXT RUN: QA body (contact sheet + scene-score gaps), fix spans if needed (rebuild = rerun build-l2-body2.sh), then audio: narration N01-N10 delays per segment starts, amix (no beds in body), mux intro/outro masters (stream copy + h264_metadata bt709 + edit-list ts fix per v3.1 recipe), full QA, pack, send.
+
+## 00:29 — 7.2 v3 body COMPLETE, freeze-clean
+- Jira preview saga resolved: --no-sandbox bar removed via ignoreDefaultArgs; "Unsaved changes" tag = SERVER-side Jira draft (survives reload; tag click clears only visually). Masked with white drawbox (446,232,124x30) in s01. Final take T1h-jira.mkv (safe clicks only: status dropdown, ... menu, wheels, hovers).
+- s01 = T1h 14.5-34.5 @1.0 + mask. s22 re-encoded (was corrupt), s23 was missing entirely.
+- Freeze-clean re-cuts (slots unchanged): s16=T8 658.5-674.1 @1.25, s17=T8 424.5-433.5 @0.75, s19=T8 366.1-384.3 @1.3, s23=T9 7.2-18.4 @0.75. T8 raw has 205s+215s Codex-wait frozen zones; original windows sat inside them.
+- body-l2-v3.mp4 = 364.6s. Freeze scan n=-80dB d=3: max run 6.7s outside cards; close-card tail exempt. STANDARD MET.
+- NEXT RUN: audio mix (10 narration WAVs, delays in EDL plan: body-relative N01 5.5, N02 55, N03 74.5, N04 117, N05 138, N06 164.5, N07 174.5, N08 270, N09 296, N10 338.5; +14.2s intro offset; gains to -17 LUFS in summary; beds like 7.1; total ~401.3s) → mux intro/body/outro per v3.1 recipe → full QA → playback evidence → gatekeeper pack → parent.
+- NOTE body is 0.27s shorter than EDL plan from 233.7 on (s16 12.47 vs 12.73) — shift N08/N09/N10 delays -0.27s.
