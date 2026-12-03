@@ -10,7 +10,7 @@
 ## Current lesson: 7.1 v3.0 (CI/CD stage ladder)
 - Draft approved by parent 16:49: wip/l1-cicd/s7-l1-v3.0-draft.md (s7-wip). 4 prompts (A environments, B env.sh, C specs+config, D promote.yml) + N01-N11 narration + film plan.
 - Decisions: demo repo carexskills/s7-ladder-demo; halt proof = buggy digest if pullable else bogus tag; Codex allowance check before filming (done 17:39: NOT exhausted).
-- Narration N01-N11 received (Sadaltager, durations 17.8-61.6s, total 6.0min), pushed wip/l1-cicd/narration/. STT-verified: N01 (parent), N11 (me). N02-N10 transcript spot-check pending (transcription daemon was down 16:50-17:10).
+- Narration N01-N11 pushed wip/l1-cicd/narration/. ALL 11 STT-verified verbatim vs script (N01 parent; N02-N09, N11 me 17:43). N10 REPLACED 17:43 (681dc79) with resolve-goes-red wording after halt-proof decision (buggy ghcr digest not pullable: package private, anon 401, PAT token 404/403; using approved fallback = bogus Docker Hub tag -> resolve red, stages skipped).
 - Prompts extracted verbatim: wip/l1-cicd/prompts/prompt-{a,b,c,d}.txt.
 - Codex CLI 0.173.0 at ~/qa/tools/codex, CODEX_HOME=~/qa/codex-home, logged in via ChatGPT (reachparimi Plus) 17:38.
 - Playwright kit: ~/qa/film-l1/qa-ladder (@playwright/test + chromium-headless-shell 1255).
@@ -20,10 +20,14 @@
 - ~/qa and /downloads do NOT survive box replacement: push everything to s7-wip immediately.
 - Git push: credential.helper /home/sandbox/qa/bin/gh-cred.sh (PAT via vault write-file).
 
+## DONE since recreation
+- Demo repo https://github.com/carexskills/s7-ladder-demo created (public) + throwaway JWT_SECRET + PARIMIPRACTICE_TOTP_SECRET repo secrets set (17:42).
+- Prompt C specs re-validated vs live site: 2/2 green in 4.6s (/tmp/speccheck, BASE_URL=https://parimipractice.sites.tab.bot).
+- Halt proof decided: bogus-tag variant (see narration note above).
+- Xvfb :99 up (1920x1080), VS Code settings hardened, film folder ~/qa/film-l1/s7-ladder created (empty).
+- Green run 46315811739 page still public (200) for S1 capture.
+
 ## TODO
-1. Bring up Xvfb :99 + VS Code rig.
-2. Create carexskills/s7-ladder-demo (public, Factory Bot identity) + throwaway repo secrets (JWT_SECRET, PARIMIPRACTICE_TOTP_SECRET).
-3. Re-validate Prompt C specs vs live site.
-4. ghcr pull test for halt-proof digest -> decides S9 variant.
-5. Film S0-S10 per film plan; build; QA gates; gatekeeper pack; await STAMPED PASS.
-6. Then 7.2 v3.0 ... 7.6 v3.0 (7.6 MUST film by Dec 7; Jira token re-pull from vault then). MP7 Walkthrough last (OpenAI credits $0).
+1. Launch VS Code on film folder; verify ffmpeg x11grab capture.
+2. Film S0-S9 per film plan; build; QA gates; gatekeeper pack; await STAMPED PASS.
+3. Then 7.2 v3.0 ... 7.6 v3.0 (7.6 MUST film by Dec 7; Jira token re-pull from vault then). MP7 Walkthrough last (OpenAI credits $0).
