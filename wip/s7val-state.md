@@ -49,3 +49,9 @@
 - Codex TUI runs fine in the VS Code terminal (GPT-6.2-Sol, cwd ~/qa/film-l1/s7-ladder). Launch: CODEX_HOME=/home/sandbox/qa/codex-home ~/qa/tools/codex/node_modules/.bin/codex
 - Paste recipe: clipboard and paste must be in the SAME bash call (runtime kills detached children between calls, taking xclip's selection with it): printf ... | xclip -selection clipboard -loops 1 & ; xdotool click composer (real ~700,985) ; ctrl+shift+v.
 - Probe text cleared from composer after test (ctrl+a, Delete).
+
+## 18:16 S3 (cycle A) filmed + verified
+- Take: `wip/l1-cicd/takes/s3-cycle-a.mp4` (259s, 7784 frames). Beats: prompt-a.txt shown in editor → copy → fresh Codex TUI → paste (collapsed "[Pasted Content 1748 chars]") → Enter → Codex wrote 6 files in 16s (auto-approved, no prompts) → `find environments` listing on camera → compose.yml opened in editor for N04 walkthrough.
+- Off-camera QA: all 6 files byte-match prompt-a.txt fenced blocks (script check). compose.yml + secrets.example.env also byte-match repo main; the 4 env files match factory/pp-4 minus the factory-only APP_IMAGE pins (deliberate, as drafted).
+- Codex token usage this cycle: total=6,672 (6,029 input + 51,840 cached, 643 output). Allowance fine.
+- Next: S4 (cycle B: env.sh) — same flow with prompt-b.txt.
