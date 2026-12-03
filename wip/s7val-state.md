@@ -38,3 +38,9 @@
 - xdotool: screenshots are downscaled 1.344x (1920->1429); multiply screenshot coords by 1.344 for clicks.
 - No window manager on Xvfb: resize windows via xdotool windowmove/windowsize.
 - Intro/outro brand masters are GONE with the old box - ask parent to re-send at build time.
+
+## 18:04 - S1 + S2 filmed
+- S1 s1-preview.mp4 (40s): green run 46315811739, logged-out, actor relabeled sbparimi->Factory Bot via playwright DOM pass (script wip/l1-cicd/scripts/shot-s1.mjs), keyboard paging scroll.
+- S2 s2-setup.mp4 (164s raw, speed-ramp in edit): empty folder ls, npm init -y, npm i -D @playwright/test, npx playwright install chromium (cache hit), npm pkg set 3 scripts, cat package.json. Neutral PS1 's7-ladder $'.
+- Rig learnings: VS Code needs --disable-gpu on relaunch (blank window otherwise); click coords = screenshot coords x 1.344 (screenshots downscaled to 1429x804); terminal at real y~900; settings disable Copilot/AI (chat.disableAIFeatures etc.) else sign-in modals pop; terminal.integrated.suggest off (typed text lands in suggest UI otherwise); capture ffmpeg = /usr/bin/ffmpeg; kill capture with pkill -INT (clean mp4 finalize).
+- TODO next: S3-S5 Codex cycles (A env files, B env.sh, C specs), S6 local proof vs live site, S7 cycle D, S8 push+dispatch green ladder, S9 bogus-tag halt. Then build+QA+gatekeeper.
