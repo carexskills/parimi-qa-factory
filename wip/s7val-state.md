@@ -177,3 +177,9 @@
 - S6: NO re-film needed. Original s6-live-smoke.mp4 88.7s, worst freeze 8.5s -> at 2x = 4.25s OK. EDL: use take 12.0-48.6s at 2x = 18.3s body.
 - EDL NEXT (body durations locked): title 3.5 / S1 prev 40 (preview5 ~1.05x) + hold 15.1 (preview5 tail) / S2 32.7 = setup5 A 0-22.2 @1.233x=18.0 + B 22.2-60.0 @5x=7.56 + C 60.0-67.9 @1.107x=7.14 / S3 49.5 / S4 36.2 / S5 33.5 / S6 18.3 / S7 62.3 / S8 31 (orig push 11+2+2 at old ramps + green3 16s) / S9 27.8 (orig dispatch 12 + red4 15.8) / close 27.5. Cycle sections S3/S4/S5/S7 = review2 take (28s @~1x) + ramped codex slices from original cycle takes to fill (need per-take freeze maps first: s3-cycle-a 259s, s4-cycle-b 137s, s5-cycle-c 420s+tail 180s, s7-cycle-d 164s).
 - Then: body encode -bf 0 -g 60 -r 30 bt709 full tags; mux masters stream-copy + h264_metadata bt709 + start_time/DTS zero fix (UNTESTED); QA; Chrome playback evidence; pack with per-frame md5; send.
+
+## 22:09 — EDL v2 written, body encode LAUNCHED (detached)
+- S9 dispatch 12s was a flagged frozen span: now @2x = 6.0s + red4 5-26.8 (21.8s) = 27.8s. S8 push kept (6.7s ok).
+- body-inputs-v2.txt + body-filter-v2.txt (23 inputs, ramps: S2 A 1.23333x B 5x C 1.107x, S6 2x, S9-dispatch 2x; everything else 1x). Body total 377.4s LOCKED. All cycle/S1/green/red segments from new moving takes/windows (worst in-segment freeze <=6.1s; s6 window starts at 12s skipping its 8.5s freeze; at 2x any residual <=4.25s).
+- ENCODE RUNNING detached: body-v2.mp4, -bf 0 -g 60 -r 30 bt709 full tags, log /tmp/build-v2.log (log is on the BOX, not pushed).
+- NEXT RUN: check body-v2 done -> QA freezedetect d=2 (target 0 runs >8s outside cards) -> audio mux (audio-filter.txt unchanged) -> concat with masters (stream copy + h264_metadata bt709 + start_time/DTS zero fix) -> framemd5 verify masters -> loudness/black -> Chrome playback evidence clip -> per-frame md5 lists -> pack (manifest/ffprobe/join.sh/sha256-parts/qa-frames/narration/mp4 parts) -> send to parent.
