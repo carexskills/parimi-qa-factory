@@ -198,3 +198,8 @@
 - Chrome playback evidence: pack/playback-evidence.mp4 (intro + title card + body, tab audio indicator).
 - Pack at build/pack/ + s7-wip wip/l1-media/pack-v3.1/: manifest.md ffprobe.txt join.sh sha256-final.txt sha256-parts.txt framemd5-final.txt framemd5-master-intro/outro.txt playback-evidence.mp4 narration.zip qa-frames.zip + parts 00-03 (15M each). Final also at wip/l1-media/7.1-v3.1.mp4.
 - NEXT RUN: send pack to parent (manifest+ffprobe+join+shas+zips first, then parts one per message with per-part sha), then await gatekeeper.
+
+## 22:57 — pack SENT to parent (7/7 messages), wake loop deleted
+- All 7 pack messages sent: manifest/shas/join/ffprobe, framemd5 lists + qa-frames.zip, playback-evidence.mp4, parts 00-03 with per-part sha256. Final sha 749b545a.
+- Recurring wake wakeschedule-01M8YAPG4MC38DYNJ0YQWJWXFF DELETED; verdict arrives as parent message which wakes me.
+- NEXT: await gatekeeper. If PASS: parent gets verbatim STAMPED PASS -> Sam confirms replacement -> upload. If FAIL: fix per ruling, rebuild, new sha, new pack.
