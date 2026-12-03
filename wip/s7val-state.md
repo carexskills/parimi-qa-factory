@@ -102,3 +102,9 @@
 - VS Code pkill'd mid-S9 for memory (crash dialog dismissed on camera... dialog appeared at 19:24 in 404 stretch - also in the cut zone).
 - shot-s9.mjs = shot-s8.mjs with run URL 47172606099 (relabel every 700ms, reload ~8s).
 - 7.1 v3.0 ALL TAKES DONE: s1-preview, s2-setup, s3-cycle-a, s4-cycle-b, s5-cycle-c(+tail), s6-live-smoke, s7-cycle-d, s8-ladder(+green), s9-halt. Next per plan: build/QA -> gatekeeper pack for 7.1.
+
+## 19:44 BUILD stage: cards + EDL + body encode launched
+- Cards rendered (same card.html template as l2/l3): title.png "SECTION 7 - LECTURE 7.1 / CI/CD: The Stage Ladder and Build-Once Promotion", close.png "YOUR TURN" + 4 task lines. In wip/l1-media/cards/.
+- EDL in wip/l1-media/body-inputs.txt + body-filter.txt (25 segments, v2.0 concat pattern). Segment map: title 3.5 / S1 take 40s + s1-last hold 15.1 / S2 5x / S3 rt18+8x+rt8 / S4 rt14+11x+rt15.2 / S5 rt10+30x+rt10.5 / S6 2x typing+rt run / S7 rt12+6.7x+rt39.4 / S8 push11+progression2+2+green16 / S9 dispatch12+red15.8 / close 27.5. Body ~377s.
+- Verified clean spans: s8-ladder 540-542 + 688-690 rendered (Factory Bot), 626-640 has UNRELABELED sbparimi (avoid!), 332 blank; s9 red page clean from 340s; s8-green 3-19 clean all-green.
+- body-v.mp4 encode LAUNCHED 19:43 (x264 medium crf18 bf0 g60 yuv420p, video only; ~4x speed, ETA ~2min). NEXT: verify body (duration 377.4, spot frames), then audio mix (delays ms: N01 4300 N02 32320 N03 59500 N04 92500 N05 142600 N06 177800 N07 211300 N08 229600 N09 291600 N10 322900 N11 351600; gains g=-20.0-mono_I per WAV via ebur128; beds from intro/outro masters; amix normalize=0), final concat intro/body/outro (+faststart), QA (framemd5 intro/outro vs masters, silencedetect, ebur128 -17.0/-17.1).

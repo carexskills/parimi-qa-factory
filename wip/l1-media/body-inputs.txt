@@ -1,0 +1,25 @@
+-loop 1 -t 3.5 -i /home/sandbox/qa/film-l1/build/cards/title.png
+-i /home/sandbox/qa/film-l1/takes/s1-preview.mp4
+-loop 1 -t 15.1 -i /home/sandbox/qa/film-l1/build/stills/s1-last.png
+-i /home/sandbox/qa/film-l1/takes/s2-setup.mp4
+-ss 40 -t 18 -i /home/sandbox/qa/film-l1/takes/s3-cycle-a.mp4
+-ss 60 -t 188 -i /home/sandbox/qa/film-l1/takes/s3-cycle-a.mp4
+-ss 248 -t 8 -i /home/sandbox/qa/film-l1/takes/s3-cycle-a.mp4
+-ss 28 -t 14 -i /home/sandbox/qa/film-l1/takes/s4-cycle-b.mp4
+-ss 45 -t 77 -i /home/sandbox/qa/film-l1/takes/s4-cycle-b.mp4
+-ss 122 -t 15.2 -i /home/sandbox/qa/film-l1/takes/s4-cycle-b.mp4
+-ss 0 -t 10 -i /home/sandbox/qa/film-l1/takes/s5-cycle-c.mp4
+-ss 10 -t 390 -i /home/sandbox/qa/film-l1/takes/s5-cycle-c.mp4
+-ss 25 -t 10.5 -i /home/sandbox/qa/film-l1/takes/s5-cycle-c-tail.mp4
+-ss 0 -t 16 -i /home/sandbox/qa/film-l1/takes/s6-live-smoke.mp4
+-ss 16 -t 10.3 -i /home/sandbox/qa/film-l1/takes/s6-live-smoke.mp4
+-ss 40 -t 12 -i /home/sandbox/qa/film-l1/takes/s7-cycle-d.mp4
+-ss 52 -t 73 -i /home/sandbox/qa/film-l1/takes/s7-cycle-d.mp4
+-ss 125 -t 39.4 -i /home/sandbox/qa/film-l1/takes/s7-cycle-d.mp4
+-ss 4 -t 11 -i /home/sandbox/qa/film-l1/takes/s8-ladder.mp4
+-ss 540 -t 2 -i /home/sandbox/qa/film-l1/takes/s8-ladder.mp4
+-ss 688 -t 2 -i /home/sandbox/qa/film-l1/takes/s8-ladder.mp4
+-ss 3 -t 16 -i /home/sandbox/qa/film-l1/takes/s8-ladder-green.mp4
+-ss 8 -t 12 -i /home/sandbox/qa/film-l1/takes/s9-halt.mp4
+-ss 340 -t 15.8 -i /home/sandbox/qa/film-l1/takes/s9-halt.mp4
+-loop 1 -t 27.5 -i /home/sandbox/qa/film-l1/build/cards/close.png
