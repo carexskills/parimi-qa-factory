@@ -222,3 +222,9 @@
 - Cycle D take T8 743s raw: guard rejects pages/booking.page.ts (outside tests) + REJECTS codex's forbidden edit (toBeHidden->toBeVisible), then git checkout clean. LESSON-DESIGN CHANGE: PROMPT-D rewritten - "Act as the healer" version FAILS for students (codex with healer.md in session context REFUSES the forbidden edit, correctly). New PROMPT-D = direct instruction ("For the guard demonstration, change toBeHidden() to toBeVisible()"); codex complies in ~20s. ALSO: guard.sh needs a baseline commit to see diffs (untracked = invisible): baseline commit filmed (Factory Bot <bot@example.com>, commit 7c87d22).
 - Cycle E take T9 75s: defect.md written, diff-MATCHES, cat on camera.
 - ALL TAKES DONE: T1-T9 in takes-v3/ (pushed). Remaining: title card 3.5s + close card 27.5s (7.1 card pipeline), EDL/build, narration mix N01-N10, QA (motion/freeze/encode), pack, send to parent.
+
+## 7.2 v3.0 - 23:57
+- Cards rendered (cards-l2/, wip l2-media/cards): title "SECTION 7 - LECTURE 7.2 / The Defect Loop: Planner, Healer, Guard" + close "YOUR TURN" 4 lines. render script s7-ladder/render-card.mjs (headless).
+- body-l2.mp4 built: 473.6s, 25 segments (build-l2-body2.sh: per-segment mezzanine + stream-copy concat; v1 single-graph OOM-killed). VS Code + chrome killed for RAM. Encode spec: -bf 0 -g 60 -r 30 bt709 tags tv range, crf 19 medium.
+- EDL spans (take-relative): T5: 6-26 prompt scroll, 205-232 codex launch+trust (x1.4), 248-280 paste+work (x1.3), 280-301 review; T8: 80-98 guard1, 340-380 baseline commit (x2.2), 628-648 promptD, 648-668 codex edit (x1.4), 680-702 guard2, 702-728 checkout (x1.3). Accident spans cut. Others: full-take mid spans.
+- NEXT RUN: QA body (contact sheet + scene-score gaps), fix spans if needed (rebuild = rerun build-l2-body2.sh), then audio: narration N01-N10 delays per segment starts, amix (no beds in body), mux intro/outro masters (stream copy + h264_metadata bt709 + edit-list ts fix per v3.1 recipe), full QA, pack, send.
