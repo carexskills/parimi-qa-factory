@@ -14,9 +14,14 @@ import { chromium } from '@playwright/test';
     }).catch(() => {});
   };
   await page.goto(url, { waitUntil: 'commit', timeout: 90000 });
+  let last = 0;
   for (;;) {
-    await page.waitForTimeout(4000);
     await relabel();
-    await page.reload({ waitUntil: 'commit', timeout: 90000 }).catch(() => {});
+    await page.waitForTimeout(700);
+    if (Date.now() - last > 8000) {
+      last = Date.now();
+      await page.reload({ waitUntil: 'commit', timeout: 90000 }).catch(() => {});
+      await page.waitForTimeout(400);
+    }
   }
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

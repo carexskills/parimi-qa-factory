@@ -89,3 +89,9 @@
 - gh CLI: `gh auth login --with-token < PAT` done (account sbparimi — actor relabel to Factory Bot REQUIRED on run page).
 - Browser watcher: ~/qa/film-l1/qa-ladder/shot-s8.mjs (copy in repo scripts/) — headed chrome logged-OUT on the run page, relabel sbparimi→Factory Bot + hide avatars, reload every ~4s, waitUntil commit + 90s timeouts (github slow from box). RUNNING (11 chrome procs). Watch memory (2GB box): kill stale chrome if thrash returns.
 - NEXT WAKE: verify run page rendered on screen (grab), keep capture rolling until ladder completes (resolve→preview→int→uat→prod-sim→summary green), then stop capture, verify, push take, report S8. Then S9: dispatch bogus tag → resolve red, downstream skipped (same watcher pattern, new run id).
+
+## 19:17 S8 DONE
+- Run 47168358608 SUCCESS 11m59s: resolve 8s > preview 56s > int 1m4s > uat 8m22s > prod-sim 1m0s > summary 2s (all green, public logged-out page).
+- Takes: s8-ladder.mp4 (900s, push+dispatch+ladder progression; relabel "Factory Bot" worked after page settled), s8-ladder-green.mp4 (131s, static ALL-GREEN page, clean relabel). Discarded s8-ladder-b (sbparimi visible between reloads).
+- FIX in shot-s8.mjs: reload every ~8s with relabel every 700ms (was relabel-then-reload every 4s, which left an unrelabeled window after each reload).
+- VS Code window OOM-killed during S8 (code 9); dialog dismissed; 1250MB free after killing chrome+captures. For S9 terminal-on-camera: relaunch VS Code --disable-gpu or use xterm.
