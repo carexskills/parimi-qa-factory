@@ -115,3 +115,12 @@
 - Sanity: '[2:a]' exactly once; intro I=-17.2, outro I=-17.2 (target -17.1, outro matches music not voice); N01 rough window -17.5 (window incl gaps; tight-window QA pending).
 - ffmpeg ebur128 has NO mono= option on this box: measure plain ebur128 on mono WAVs directly (they are mono 24k); g = -20.0 - mono_I.
 - NEXT: QA framemd5 intro/outro vs masters; silencedetect -35dB d=2 (expect only ~5s title beat); tight ebur128 per narration section (-17.0±0.1); then push + report parent; then gatekeeper pack.
+
+## 20:34 QA PASS - 7.1 v3.0 FINAL
+- 7.1-v3.0.mp4 sha256 2500c242d93952a24fe7cbb7c59c1b0e385bde8205da82e9fb040ed91726a697, 403.856s.
+- Framemd5 frame-exact (select lt(n,426) / gte(n,11749)): intro AND outro identical to brand masters (sorted hash md5: intro 19fe12c..., outro 89c76fe...). Earlier outro "mismatch" was -ss window misalignment, not re-encode.
+- Silencedetect -35dB d=2: ONLY title beat 14.2-18.5 (4.3s). Fix: recomputed delays from TRIMMED wav durations with 1.7s audible gaps; N11 tail 1.67s before outro music (outro master leads 0.33s silence).
+- Tight-window ebur128: N01-N11 all -16.9..-17.1 (spec -17.0±0.1); intro -17.1 after bed gain -6.2 (v2.0 value, was -6.3 -> -17.2); outro -17.1 at -5.3.
+- Loop gotcha: ffmpeg eats while-read stdin — ALWAYS -nostdin inside shell loops.
+- Final delays (abs ms): N01 18500, N02 45928, N03 72445, N04 105471, N05 154872, N06 190745, N07 224672, N08 243576, N09 306159, N10 337519, N11 365204. Outro bed delay 391633.
+- NEXT: assemble gatekeeper pack for 7.1 (per proven v2.0 pack pattern), report build+QA to parent, await STAMPED PASS before any Udemy action.
