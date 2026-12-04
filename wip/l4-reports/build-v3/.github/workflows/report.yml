@@ -1,0 +1,27 @@
+name: report
+
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Fresh lesson ticket key created at filming time
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node writeback.mjs comment "$TICKET" --body-file comment.txt
+        env:
+          TICKET: ${{ inputs.ticket }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
