@@ -300,3 +300,8 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T1b: PR #3 main page (merged box, agent status, ladder, run link), Checks tab (Gitleaks pass), Files page. Clean frames verified. First take T1-pr.mkv DISCARDED (relabel started late; avatar photo visible - NOT pushed anywhere).
 - Freeze: page-settle runs 5-6s early, checks-page 9.5s - all under the 8s output limit after planned 2x ramps in the EDL; cuts reset runs.
 - NEXT: T2 (factory.yml branch+PR steps on github.com, logged-out, same relabel rig), T3 (ci.yml gitleaks job), T4 (setup terminal), T5 (codex prompt -> ci.yml), T6 (plant+catch terminal), T7 (close: PR merge box + my-rules + rule card). Then EDL/build/QA/pack per v3.2 standards (-35dB d=2 silence, -17.0 LUFS per-region).
+
+## 02:12 — 7.3 T2 + T3 filmed and verified
+- T2-factory.mkv (github-factory.mjs): factory.yml #L61 (branch step) then #L600 (Report pass: BODY heredoc 607-616, gh pr create 617, healed lines 611-612, jira-writeback 631). Frames verified, no identity (code-only page). Freeze max 6.1s (d=2) - ramps in EDL.
+- T3-ci.mkv (github-ci.mjs): ci.yml fits one screen (34 lines): gitleaks job, GITLEAKS_VERSION 8.30.1 (L22), GITLEAKS_SHA256 (L23), sha256sum -c (L27), gitleaks git --redact (L33-34). Commit banner relabeled to Factory Bot. Verified frames /tmp/l3t3-12.png + -32.png identical (page fits viewport - whole take is one static view, ramp 1.2-1.5x in EDL to keep freeze under limit).
+- NEXT RUN: T4 (setup terminal S4/N05), T5 (codex prompt -> ci.yml S5/N06), T6 (plant+catch gitleaks terminal S6/N07), T7 (close: PR merge box + my-rules + rule card S7+S8/N08+N09). Then EDL/build/QA/pack to v3.2 standards.
