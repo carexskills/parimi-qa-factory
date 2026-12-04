@@ -10,17 +10,17 @@ card() { /usr/bin/ffmpeg -nostdin -y -loop 1 -framerate 30 -i $W/cards/$2.png -v
 cut() { /usr/bin/ffmpeg -nostdin -y -ss "$3" -i $T/$2.mkv -vf "$VF$5" -frames:v $4 $ENC seg-l6/$1.mp4 -v error; echo "$1 done" >> /tmp/body-l6.log; }
 : > /tmp/body-l6.log
 card s00 title 126
-cut s01a T4-run 1.5 540
+cut s01a T4b-run 3.6 540 ',setpts=1.855*PTS'
 cut s01b T3A 0 384
-cut s02 T1-setup 1.5 492
+cut s02 T1-setup 2.4 492 ',setpts=1.93*PTS'
 cut s03 T2-env 1.0 390
 cut s04a T3A 9.0 300
 cut s04b T3A 24.0 150 ',setpts=0.5*PTS'
 cut s04c T3A 40.0 183
-cut s05 T4-run 2.0 474
+cut s05 T4b-run 3.6 474 ',setpts=1.63*PTS'
 cut s06a T3B 9.0 300
 cut s06b T3B 47.6 243
-cut s07 T3B 45.0 423
+cut s07 T3D-row3 3.8 423 ',setpts=1.6*PTS'
 cut s08a T3C 9.0 300
 cut s08b T3C 30.0 150 ',setpts=0.5*PTS'
 cut s08c T3C 48.0 351
