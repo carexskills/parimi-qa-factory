@@ -342,3 +342,9 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Pack sent in 6 batches: parts 1-5 + join.sh + SHA256SUMS + manifest + qa-frames.zip + playback-evidence.mkv (Chrome t=35.94 unpaused) + narration.zip + ffprobe/framemd5x3/silence/freeze/blackdetect/loudness-measure.
 - QA all green per v3.1/v3.2 gatekeeper rulings: -17.0 LUFS all regions, TP -3.1; silence only title beat 4.179s + exempt close hold; freeze only exempt close card >8s; framemd5 intro/outro bit-identical; blackdetect disclosed (intro fade + 2 dark terminal scenes).
 - Awaiting gatekeeper verdict. Next: 7.4 prep.
+
+## 02:45 - 7.4 prep started (s7-l4 "Reports: evidence people can trust")
+- Source: course-materials/s7-factory/s7-l4-reports.md (66 lines). Scope: Jira ticket comment thread after a full factory run (preview), jira-writeback.cjs 3 Jira calls + JSON receipts, run summary markdown table, artifacts panel (agent-evidence + run-manifest), nightly-drift.yml + drift-check.cjs, learner task evidence-<runid>-<name>.md. Reference run: promote 46315811739.
+- Verified on disk: scripts/jira-writeback.cjs (comment/label/transition/defect, env JIRA_BASE_URL/JIRA_EMAIL/JIRA_API_TOKEN_WRITE), scripts/drift-check.cjs, .github/workflows/nightly-drift.yml (cron 41 2 * * *, ephemeral secrets). 
+- Jira: site skillsinaction-pp.atlassian.net project PP (memory: user invited + "Am in" 2026-12-01; course admin Atlassian account exists; agent-user signup failed). Source says no masking needed in comments, but Jira UI avatars/names may still need the identity relabel - verify on first frame.
+- TODO 7.4: (1) check how 7.1/7.2 handled Jira footage (if any), (2) browser guidance + verify PP-8 comment thread live + reference run 46315811739 summary live, (3) draft script v3.0 hands-on form, (4) N-wording to parent for TTS.
