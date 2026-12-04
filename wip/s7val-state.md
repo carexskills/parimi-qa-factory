@@ -431,3 +431,12 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - 06:57 7.6 v3.1 (close hold 3.5s) pack-l6-v31 built; sha 47f7472df3d15e0f3c6b5a870a01da63961bdd4ddd46002d3eeb543904c8154a
 - 07:01 box wiped 5th time; restored PAT + clones (repo-wip on s7-wip). Jira token (.jira-env), codex, rig NOT restored yet. MP7 walkthrough blocked on OpenAI credits (parent asked Sam); doing prep: cards.
 - 07:03 MP7 walk prep: cards + PLAN.md in wip/mp7-walk.
+
+## 2026-12-04 07:25 - 7.6 v4.0 Codex-wait rework, beats filmed
+- 07:00 parent: 7.6 v3.1 STAMPED PASS (sha 47f7472d...154a) but DO NOT upload; Sam go-ahead pending. MP7 prep ordered, filming held for credits decision.
+- 07:07 Sam steering (via parent, verbatim): "Just announce I am stopping recording here and I resume once we get the codex response but show complete response from top to bottom after resume". Applies to 7.2 (parent re-records) and 7.3-7.6 (mine). Parent sent NB (before-cut, 9.60s) and NA (after-resume, 6.56s) WAVs; STT-verified verbatim, levels -16.03 LUFS, TP +0.25/+0.19, gain -1.17 dB each. Stored at ~/qa/film-l1/build/audio/l6/NB.wav, NA.wav.
+- 5th box wipe 07:01 restored: PAT, clones, brand masters, codex 0.173.0 re-installed + device re-login (cloud browser config-h, reachparimi). Jira env NOT restored (not needed for Codex beats).
+- v4.0 per-beat pattern: fresh Codex session per beat (kill terminal, relaunch via new-codex.sh; tab auto-labels "codex"), open prompt, paste, Working real time, poll target file, maximize panel (1571,777), wheel-up x20 to top, slow wheel-down x30 (0.5s/click) through complete response, restore (1571,52), ctrl+p open generated file, 12s hold. ctrl+t transcript view does not open in this layout.
+- Filmed: T3A2.mkv 99.27s (preflight.sh, Worked 27s), T3B2.mkv 89.17s (RUNBOOK.md, Worked 12s), T3C2.mkv 90.10s (.github/workflows/drift.yml, Worked 14s). Frames verified: fresh-session scroll shows complete response top to bottom, no stale history. Pushed to wip/l6-media/takes-v4/ with t3x.sh + new-codex.sh.
+- Try1/try2 rejects kept local only (stale scrollback history in view). Old T3A/B/C superseded.
+- NEXT: rebuild 7.6 v4.0 timeline (N01-N09 + NB/NA around each Codex beat, no speed ramps, announced cut per Sam; static runs <=8s outside cards), audio filter (NB/NA gain -1.17), QA per gatekeeper v3.2, pack per recipe, deliver new sha. Then 7.5, 7.4, 7.3 same pattern. MP7 credits decision still pending with parent.
