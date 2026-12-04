@@ -279,3 +279,11 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Playback evidence: Chrome autoplay, t=35.96 unpaused, tab audio indicator ✓ (pack-l2-v31/playback-evidence.mp4).
 - Pack pack-l2-v31/ assembled: 5 parts (4×9.5MB + 1.58MB), join.sh, shas, ffprobe, framemd5×3, freeze, qa-frames.zip, narration.zip, manifest.md with ruling-2 disclosure (text-node blanking) + Updated-timestamp side effect.
 - NEXT: send pack to parent in batches (parts one per message), then 7.3 rebuild.
+
+## 02:04 — 7.2 v3.2 FINAL: gatekeeper v3.1 findings FIXED, QA all green
+- Gatekeeper v3.1 NOT PASSED: (1) silence -35dB d=2: 10 dead-air runs + title beat 5.77s; (2) loudness -17.5 + region spread 0.5; (3) "five prompts" content flag.
+- v3.2 fixes: close card 18->10s (body 186.3s); narration full re-time, gaps 0.95-1.1s; 5 new filler WAVs (F0-F4, parent TTS); region-separated loudness (narr/intro/outro branches, NO limiter, no shared trim).
+- QA ALL PASS: silence -35dB d=2 = 0 runs outside title beat (4.07s ✓); -17.0 LUFS overall AND per-region (spread 0.0); TP -3.0; bt709 tv; format start 0.000; neg-DTS 2; freeze worst 6.7s outside cards (card 8.0 exempt); black none; framemd5 intro 426/426 + outro 366/366 IDENTICAL; playback evidence t=35.94 unpaused.
+- "Five prompts" confirmed: A=N03, B=N05, C=N07, D=N08, E=N09.
+- Pack pack-l2-v32/ assembled. NEXT: send pack to parent in batches. Then 7.3 filming (WAVs staged+verified in build/audio/l3/).
+- LESSON: framemd5 needs -map 0:v (audio frames pollute). alimiter level=1 default = auto-makeup gain (kills TP); avoid limiters entirely.
