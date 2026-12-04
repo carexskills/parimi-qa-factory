@@ -314,3 +314,11 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 
 ## 02:14 — 7.2 v3.2 STAMPED PASS (parent relay, sha ce49eb03...)
 - No re-export. Parent asked Sam for upload go-ahead. 7.2 DONE pending Sam's confirm. Focus: 7.3 filming (T5 next).
+
+## 02:26 — 7.3 ALL TAKES FILMED (T5, T5b, T6c, T7)
+- T5-codex.mkv: VS Code s7-review, PROMPT-A scrolled+selected, codex TUI (v0.173.0, GPT-6.2-Sol, ~/s7-review trusted), paste ctrl+shift+v, codex wrote .github/workflows/ci.yml in ~27s WITH THE CORRECT pinned sha256 (551f6fc8...70eb, byte-matches factory ci.yml requirements: fetch-depth 0, sha256sum --check, gitleaks git --redact --verbose ., no allowlist). codex via ~/.bashrc alias -> CODEX_HOME=~/qa/codex-home (camera shows just 'codex'). T5b-review.mkv: ci.yml review scroll after dismissing a VS Code extension toast (toast visible in T5 tail - use T5b for review windows).
+- T6 REJECTS: attempt 1 typed into VS Code editor (xfce4-terminal died with its bash call - child reaping; VS Code had focus); ci.yml DISK file untouched (unsaved buffer only; cleared ~/.config/Code/Backups). attempt 2 same root cause (split launch/type across calls). T6c (single call: launch+type): curl tarball, sha256sum OK on camera, tar, version, README commit (aff0fb9), leak.txt AWS docs key last-char-changed (AKIA...MPLF), commit, scan RED (aws-access-token, leak.txt:1, REDACTED, Author Factory Bot <bot@example.com>), reset --hard HEAD~1, scan GREEN (no leaks found). VERIFIED t=25/38/end frames.
+- T7-rules.mkv 43.7s: my-rules.md (docs/) in VS Code, line 10 'Nothing merges unless the gate is green. High-risk changes need a human approval.' selected (81 chars) twice.
+- S7 GitHub close-up: REUSE T1b windows (merged box + checks) - no separate take needed.
+- RIG LESSON: child processes launched with & die when the bash call returns; setsid nohup survives. Launch window + ALL xdotool driving in ONE bash call, or setsid the window process.
+- EDL NEXT: freeze maps exist for T1b (state 02:10), T2 (max 6.1s), T5b (<=6.1s); need maps for T3 (static), T4c, T5-codex, T6c, T7. Then window selection per N01-N09 (total 183.7s speech, body ~205s, gaps <=1.1s), build/QA/pack per v3.2 standards.
