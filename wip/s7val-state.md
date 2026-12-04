@@ -472,3 +472,10 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Gains (rule: -17 - I - 0.2): NB -2.10 dB, NA -1.60 dB (supersedes -1.17 from the lost originals).
 - audio-filter-l6-v40.txt: N-gains/atrim unchanged from v3.0; new delays N05 117333, N06 133133, N07 168833, N08 182933, N09 227267; NB at 99320/150813/209253, NA at 108820/160313/218753 (each NB ends ~0.11-0.18s before its beat's cut; each NA starts at the resumed view). All narration gaps <=1.87s. Video timeline unchanged: 15 segs, body 7097f = 236.567s, total 262.967s.
 - NB placement check: A over Working t20.1-29.6 (Working t18-53) OK; B over take 20.68-30.18, completion ~t30 (NB ends 0.18s after, response just arrived) OK; C over t30.3-39.8 (Working to t42) OK.
+
+## 2026-12-04 08:48 - 7.6 v4.0 BUILT + QA PASS + pack complete
+- 7.6-v4.0.mp4: 262.989s, 7889 frames, sha256 2fbc8099bfdaff1c929116d5ff77d6518bb73b50e92ab272854411df203a64f4.
+- QA: whole -17.1 LUFS, regions intro -17.1 / body -17.1 / outro -17.0 (spread 0.1); TP -3.3; silence only title 4.2s + close 3.8895s (matches stamped v3.1 exactly); freeze worst 4.7s outside cards; masters framemd5 426/426 + 366/366 bit-identical; start 0.000.
+- Silence fix: NA lines start 0.5s after each cut (109433/160933/219367 abs ms); N05/N07/N09 unchanged. Beds: ib -6.2, obd -5.06 dB (region spread fix).
+- Spot-checked final frames: Working beat A (real-time Working 10s spinner under NB) + resumed complete-response view under NA.
+- Pack wip/l6-media/pack-l6-v40/ complete incl. playback-evidence.mp4 (45s Chrome autoplay).
