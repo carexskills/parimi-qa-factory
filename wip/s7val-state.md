@@ -405,3 +405,5 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - LOST: ~/qa/.jira-env (scoped Jira token l4c minted 04:26 was never saved to vault; vault item "Jira API token (s7-filming)" has username only, no password). Need new token mint (step-up) or vault save before T4/T5 (lock.mjs and factory-mini secrets need JIRA_* values).
 - Also lost: node_modules/playwright (~/qa/film-l1), codex CLI + login, prof-jira/prof-github profiles, Xvfb/rig setup. Rig scripts are in wip/l5-scale/rig/.
 - T4 plan unchanged; keep only terminal + one Chrome during takes.
+
+## 06:01 - 7.5 T4 DONE (verified frames: lock receipt, refused receipt, Chrome refresh shows agent-running + one comment). Jira token re-minted (s7-filming-l5, ~/qa/.jira-env, JIRA_BASE_URL = api.atlassian.com/ex/jira/<cloudId> gateway). PP-16 unlocked. Chrome cookie banner dismissed. Next: repo secrets, commit lock.mjs+factory-mini.yml to course repo, T5.
