@@ -426,3 +426,4 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - 06:31 7.6 v3.0 script+prompts+narration N01-N09 (STT ok) pushed. Next: film T1-T5.
 - 06:33 codex 0.173.0 re-restored (~/qa/tools/codex, CODEX_HOME=~/qa/codex-home, reachparimi login via config-h device flow). 7.6 filming next.
 - 06:38 7.6 takes T1,T2,T3A/B/C filmed (VS Code+codex, files verified) in wip/l6-media/takes-v3. Next T4 run preflight, T5 dispatch drift, build.
+- 06:40 T4-run.mkv filmed (preflight right id: site 200 gateway 200; wrong id gateway 404 exit 1). T5 dispatch SKIPPED (not in narration). Takes: T1 21.8s, T2 ~12s, T3A 60.5s, T3B 59.6s, T3C 64.6s, T4 ~25s. Late popup 'GitHub Actions extension' at end of T4 - trim. NEXT: EDL+build 7.6 (adapt wip/l5-scale/build-v30/build-l5-body31.sh, audio-filter-l5-v30.txt), cards in wip/l6-media/cards, narration N01-N09 in wip/l6-media/narration.
