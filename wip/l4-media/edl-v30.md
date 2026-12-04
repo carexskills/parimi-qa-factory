@@ -23,3 +23,8 @@ N01 18400, N02 39800, N03 59120, N04 78720, N05 107000, N06 139280, N07 156040,
 N08 179440, N09 216960, N10 232680. Outro bed delay = 14200+238600 = 252800.
 Per-WAV loudness gains: measure like 7.2 v3.2 (target -17.0 LUFS integrated,
 intro/body/outro within 0.2 LU, TP <= -2.4, no limiter, no music bed under body).
+
+## T4 session internal map (verified 04:34)
+- 0-12 VS Code welcome; ~25 codex TUI open; 50-60 PROMPT-A.md in editor; ~67 paste; 70-110 Working; ~112 completion summary ("Worked for 46s"); 112-150 review tours (adf L42 ~135, top L1-30 ~155); ~160 PROMPT-B paste; 160-190 Working; ~193 completion ("Worked for 22s"); end idle.
+- S4 window: take 54-82 (PROMPT-A visible -> paste -> Working). S5 window: take 112-144 (summary + tours). S8a window: take 156-168 (PROMPT-B -> paste -> Working 5s).
+- T9/T9b internal windows: pin at segment-build time.
