@@ -13,6 +13,6 @@ Hands-on per Sam 2026-12-03: short live preview first (preflight, right cloud id
 - Typing and selection in T1, T4 and the RUNBOOK row-three selection are slowed (0.5x-0.65x) to avoid static runs. Codex Working stretches are jump-cut/2x in S4 and S8.
 - Preview and the "Run it" beat reuse the same T4b take. N09 plays over the rule card; the close card is a silent hold.
 - Jira token never on screen; env values masked. Live drift.yml dispatch not filmed (not in narration).
-- PLAYBACK EVIDENCE: pending (next message).
+- PLAYBACK EVIDENCE: playback-evidence.mp4 (45s Chrome autoplay of 7.6-v3.0.mp4 through intro into body, no user gesture).
 ## Files
-7.6-v3.0.mp4.part00..04 + join.sh; sha256-final.txt; sha256-parts.txt; ffprobe.txt; framemd5-final.txt (6528), framemd5-master-intro.txt (426), framemd5-master-outro.txt (366); freeze-final.txt; qa-frames.zip; narration.zip. Build: wip/l6-media/build-v30/.
+7.6-v3.0.mp4.part00..04 + join.sh; sha256-final.txt; sha256-parts.txt; ffprobe.txt; framemd5-final.txt (6528), framemd5-master-intro.txt (426), framemd5-master-outro.txt (366); freeze-final.txt; qa-frames.zip; narration.zip; playback-evidence.mp4. Build: wip/l6-media/build-v30/.
