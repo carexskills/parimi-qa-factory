@@ -330,3 +330,9 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T7-rules 43.7s: 9.6-13.8, 13.8-26.3 (12.5: selection dwell), 30.5-35.5. Selection changes at ~26-30 + ~36-42 active.
 - T3-ci ~40s: whole take one static screen - ramp 1.2-1.5x everywhere.
 - EDL window plan (targets): S1=N01 19.0s from T1b; S2=N02 17.3+N03 30.6 from T2; S3=N04 24.6 from T3; S4=N05 21.1 from T4c (only 22.3s take - use nearly whole, 1.0x); S5=N06 16.8 from T5 (prompt scroll + paste + codex work windows + T5b review); S6=N07 33.4 from T6c (sha OK + plant + RED + reset + GREEN); S7=N08 21.6 from T1b reuse (merged box + checks) + T7; S8=N09 19.5: rule card ~8s + close card ~10s (cards in build). Body target ~205s, gaps <=1.1s arithmetic.
+
+## 02:30 — 7.3 EDL v1 written (wip/l3-git-review/edl-v1.md)
+- T3 RE-SHOT as T3b-ci.mkv (github-ci2.mjs, selection drags = real pixel motion): 47.4s, freeze max 6.4s load + 4.4/4.3. Original T3-ci.mkv too static for a 25.7s window under the freeze standard; keep as spare.
+- Frame checks: T5 @18 VS Code still launching, @66 TUI pre-paste, @100 "Created ci.yml"; T2 @27 still L61, @50 L600 zone settled. Timelines confirmed for windows.
+- EDL v1: 23 windows, body ~218.8s, all output freeze runs <=7.7s outside cards, gaps <=1.1 arithmetic. S1/S7 share T1b ranges at different speeds.
+- NEXT RUN: build segments (per-segment mezzanine + stream-copy concat, 2GB RAM), mix audio (region-separated gains, NO limiter, -17.0 LUFS per region), assemble with masters (-c:v copy + h264_metadata bt709), full QA (-35dB d=2 silence; framemd5 -map 0:v; TP <=-2.4; format start 0.000), Chrome playback evidence (repoint playback-evidence.mjs), pack-l3, push, send pack in batches.
