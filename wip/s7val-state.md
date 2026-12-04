@@ -395,3 +395,7 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - 7.5 v3.0 script + PROMPT-A (lock.mjs) + PROMPT-B (factory-mini.yml) at wip/l5-scale/. Scope per v2 (4 bounds + budget + quota run 46315373074); keepalive beat trimmed. Open decision: factory-mini.yml repo home (course repo vs mirror) - asked parent.
 - ChatGPT (Skills In Action) vault sandbox write NOT allowed yet (approval link sent to parent); not needed - reachparimi session worked.
 - STILL AWAITING: 7.4 v3.0 STAMPED PASS (pack delivered 04:53).
+
+## 05:03 - 7.4 v3.0 STAMPED PASS (parent relay, sha 9b9302a7...2716)
+- Upload pending Sam's go-ahead (parent owns). 7.5 repo decision: factory-mini.yml goes to carexskills/parimi-qa-factory (parent confirmed default).
+- N01-N10 wording sent to parent for TTS. Filming after WAVs arrive.
