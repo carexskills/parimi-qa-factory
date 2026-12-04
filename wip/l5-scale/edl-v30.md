@@ -16,3 +16,10 @@ Segments (video, body time):
 - S10a rule.png 232.36-~240, S10b close.png ~240-253.5
 ## T3 internal map (contact sheet, 12s steps, rough): 0-24 codex TUI idle; ~24-30 PROMPT-A pasted; 30-108 Working (lock.mjs); ~120 completion "Created lock.mjs ... verified"; ~132-144 lock.mjs opens in editor; 144-170 editor visible while PROMPT-B pasted and Working; ~180 factory-mini.yml created; >=192 GitHub auth popup bottom-right (trim).
 ## Build template: wip/l4-media/build-v30/*, brand masters wip/brand/, pack template wip/l2-media/pack-l2/manifest.md.
+
+## PINNED v3.0 build (build-v30/build-l5-body30.sh), frames @30 (cumulative boundaries 126,965,1426,1854,2740,3461,4104,4823,6166,6971 +240 rule +405 close = 7616 ~253.87s)
+- S1 T5-queue ss5.7 839f | S2 T1 ss0 461f (330f take + clone tail) | S3 T2 ss0 428f
+- S4 T3 ss3.0 886f (idle TUI -> PROMPT-A pasted ~7s -> Working) | S5 T3 ss120.2 721f (completion ~122, lock.mjs opens ~134, editor review; ends 144.2 BEFORE PROMPT-B paste at 144.8)
+- S6 T4 ss2.0 643f | S7 T3 ss144.6 719f (PROMPT-B paste 144.8 -> Working; never past ~190, auth popup)
+- S8a T6 ss1.0 900f (four greps; LOCK_MS visible ~28) + S8b T7b ss8.0 443f (quota line appears ~17-20 of take) | S9 T7-quota ss6.0 805f (PROVISIONAL)
+- FREEZE RISK: T7b/T7 pages are static; gatekeeper freeze rule (n=-80dB d=3, no run >8s outside cards) must be measured; adjust cuts (shorter windows, tpad not allowed to extend >8s).
