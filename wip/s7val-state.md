@@ -407,3 +407,6 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T4 plan unchanged; keep only terminal + one Chrome during takes.
 
 ## 06:01 - 7.5 T4 DONE (verified frames: lock receipt, refused receipt, Chrome refresh shows agent-running + one comment). Jira token re-minted (s7-filming-l5, ~/qa/.jira-env, JIRA_BASE_URL = api.atlassian.com/ex/jira/<cloudId> gateway). PP-16 unlocked. Chrome cookie banner dismissed. Next: repo secrets, commit lock.mjs+factory-mini.yml to course repo, T5.
+
+## 06:03 - 7.5 ALL TAKES DONE (T1-T7b). T5-queue.mkv (33.7s: 2 dispatches, guest Actions page shows run #1 In progress + #2 Pending, actor Factory Bot). Repo secret JIRA_API_TOKEN created (gh secret set works with PAT); existing JIRA_BASE_URL/JIRA_EMAIL secrets worked: run #1 lock step success, unlock success, PP-16 labels [] after. Run #2 cancelled. lock.mjs + factory-mini.yml committed to carexskills/parimi-qa-factory main (be4e35b). PP-16 clean. Course-materials s7-l5-scale.md may need no change.
+- NEXT: EDL v3.0 for 7.5 (trim T3 auth-popup tail), build per l4-media/build-v30 template, QA, pack. Need narration WAV positions vs takes.
