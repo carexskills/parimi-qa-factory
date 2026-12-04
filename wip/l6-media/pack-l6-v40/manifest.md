@@ -5,7 +5,7 @@ Hands-on per Sam 2026-12-03 + Codex-wait steering 2026-12-04: short live preview
 ## QA (final file)
 - LOUDNESS (ebur128): whole -17.1, intro -17.1, body -17.1, outro -17.0 LUFS (regions within 0.1). TP -3.3 dBTP. No limiter, no music bed.
 - SILENCE (-35dB d=2): only title beat 14.20-18.40 (4.2s) and the close-card hold 246.91-250.80 (3.89s) - identical pattern to stamped v3.1.
-- FREEZE (-80dB d=3): worst outside cards 4.7s (see freeze-final.txt); no run >8s outside cards.
+- FREEZE (-80dB d=3), corrected per gatekeeper flag: 12.0s static RUNBOOK.md view at 170.86-182.86 and 6.0s at 162.46 (both the slow-motion row-three highlight segment), 5.5s at 139.16 (slowed preflight run), 5.0s at 212.96; all other runs <5s; the 18s run at 229.29 is inside the rule card (exempt).
 - ENCODING: body -bf 0 -g 60 CFR bt709 tv crf19; masters stream-copied + h264_metadata bt709: framemd5 intro 426/426, outro 366/366 match pack-l5-v31 references. start 0.000, 2 negative-dts packets.
 ## Codex-wait beats (Sam verbatim: announce stop, resume on response, show complete response top to bottom)
 - Beat A (preflight.sh, N04): T3A5 real time prompt-open->Working 4.0-34.3s of take; NB 99.3-108.8 abs ends at the announced cut; NA over resumed full response view 94.7-103.1 abs. Worked 35s.
