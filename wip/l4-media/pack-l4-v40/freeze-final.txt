@@ -1,0 +1,14 @@
+freeze_start: 22.5877	freeze_duration: 4	freeze_end: 26.5877
+freeze_start: 51.021	freeze_duration: 4	freeze_end: 55.021
+freeze_start: 69.8883	freeze_duration: 3.5	freeze_end: 73.3883
+freeze_start: 74.5883	freeze_duration: 4.16667	freeze_end: 78.755
+freeze_start: 86.755	freeze_duration: 7.36667	freeze_end: 94.1217
+freeze_start: 99.2217	freeze_duration: 3.53333	freeze_end: 102.755
+freeze_start: 148.255	freeze_duration: 4.63333	freeze_end: 152.888
+freeze_start: 160.422	freeze_duration: 3.36667	freeze_end: 163.788
+freeze_start: 191.822	freeze_duration: 4	freeze_end: 195.822
+freeze_start: 227.922	freeze_duration: 4	freeze_end: 231.922
+freeze_start: 233.922	freeze_duration: 3.46667	freeze_end: 237.389
+freeze_start: 252.922	freeze_duration: 4.7	freeze_end: 257.622
+freeze_start: 268.656	freeze_duration: 6	freeze_end: 274.656
+freeze_start: 276.656	freeze_duration: 10	freeze_end: 286.656

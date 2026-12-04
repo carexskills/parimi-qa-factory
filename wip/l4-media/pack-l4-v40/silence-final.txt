@@ -1,0 +1,2 @@
+size=N/A time=00:00:00.00 bitrate=N/A speed=   0x    [silencedetect @ 0x5571f40b8000] silence_start: 14.2
+[silencedetect @ 0x5571f40b8000] silence_end: 18.4 | silence_duration: 4.2

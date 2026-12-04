@@ -506,3 +506,13 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Structure: kept v3.1 segs s00-s03, s06, s08a/b, s09a/b/c, s10a (ground truth: v3.1 used s02=461f and s09c=226f, NO tpad); new s04a1(L5A1 6.0/450f)+s04a2(26.5/225f)+s04b(33.0/468f, zoompan 1.0->1.12 for timer-only stretch)+s04c(123.0/255f)+s05(L5R1 2.0/720f)+s07a1(L5B1 3.0/420f)+s07a2(23.5/165f)+s07b(29.0/405f)+s07c(76.0/255f)+s10b card 375f. Body 8623f/290.0s.
 - Audio: v3.0 N-gains; delays recomputed (N04 76.0, NB1 104.6/cutA 114.1, NA1 114.6, N05 122.65, N06 147.1, N07 168.03, NB2 191.53/cutB 201.03, NA2 201.53, N08 209.55, N09 254.8, N09b 262.58, N10 277.34; ib -6.3, obd 301.633, atrim 313.833).
 - Pending: playback-evidence.mp4 (Chrome autoplay) next wake; deliver pack to gatekeeper via parent relay; then 7.4, 7.3. No upload without stamped PASS + Sam confirm.
+
+## 2026-12-04 10:12 - 7.4 v4.0 QA green, pack complete
+- Parent 09:52: gatekeeper STAMPED PASS on 7.5 v4.0 (cb141a20). Parent 09:54: Sam approved upload of 7.5+7.6 v4.0; parent delivered finals to uploader itself (my re-sent parts were unneeded duplicates, stopped).
+- 7.4 v4.0 built from existing takes only (no re-film). New beats per Sam's Codex-wait rule: NB stop line -> cut -> complete response top to bottom. Body 17 segs, 8177f = 272.568s; total 8969f, 298.990s.
+- Kept v3.0 segs re-encoded from ORIGINAL takes (build-v30 offsets; s07/s09 tpad tails kept). Extracting from the stamped v3.0 mp4 left ~0.08s/seg container padding -> pts drift; mkv remux workaround broke pts rate. Lesson: always re-encode from takes.
+- Zoompan on s04b (8.37s timer-only run) and s08a3 (fully static response view). s04c = take 115 (complete beat-A response), s08a3 = take 194 (complete beat-B response), both verified visually.
+- QA: silence only title 4.2s; freeze non-card max 7.37s (rule card 6.0s, close card 10.0s exempt); -17.0/-16.9/-17.0/-16.9 LUFS; TP -2.6; masters 426/366 bit-identical; start 0.000; 2 negative-dts.
+- Final sha256 559eaad100288e80cfb159b522eee584645dd6059a812fb03c1e937ad4090e5a. Pack wip/l4-media/pack-l4-v40/. Build files + filter in wip/l4-media/.
+- NO UPLOAD without gatekeeper STAMPED PASS on this sha + Sam confirmation.
+- Next: relay pack via parent (6 batches), then 7.3 v4.0 (same pattern), then parent does 7.2.
