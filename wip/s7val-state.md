@@ -254,3 +254,14 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - v3.1 Jira plan: SAVE the identical description text (draft becomes published → tag gone permanently). Side effect: ticket "Updated" timestamp becomes current. Then re-film T1i with jira-preview6.mjs tour, rebuild s01 WITHOUT mask. If Sam/gatekeeper objects to the timestamp bump, alternative = keep mask (it was invisible in QA frames).
 - v3.1 silence plan: current VO gaps (body-rel): 23.2→55 (31.8s), 65.8→74.5 (8.2), 86.3→117 (30.7), 129.8→138 (8.4), 147.4→164.5 (17.1), 193.8→269.7 (75.9!!), 284.1→295.7 (11.6), 314.3→338.2 (23.9). All must go <6s. Approach: compress sections (preview 50s→~27s: s01 12s, s02 6s @1.6, s03 5s @1.5; setup 24s→~15s; cycle A 46s→~30s; cycle B ~30s; cycle C 50s→~26s; guard proof 70s→~55s; cycle E 46s→~30s) and re-place lines onto adjacent footage so each line starts <6s after the previous ends. Target body ~230-260s. Rebuild segments from takes (all takes still local + wip), new audio offsets, remix WITHOUT bed (keep -2.5dB trim), full QA, fresh pack + sha, send as v3.1.
 - mux recipe v3.1 = mux-l2.sh MINUS the bedbody input + audio-filter without bedbody line; bedbody.wav no longer used.
+
+## 01:22 — 7.2 v3.1 build + first QA
+- T1l-jira.mkv re-filmed with jira-preview8.mjs: setInterval(400ms) blanks 'Unsaved changes' text nodes + identity relabel, ZERO description interaction. CLEAN: full description, no tag, no editor. s01 window = T1l 24.4-36.4 @1.0 (max frozen run 2.7s).
+- v3.1 body BUILT: body-l2-v31.mp4, 194.27s, 27 segments per tightened EDL (close card 18s).
+- First mux (re-encoded masters) QA: dur 220.6 ✓, bf0 ✓, bt709 tv ✓, start 0 ✓, neg-DTS 0 ✓, -17.7 LUFS, blackdetect none.
+- QA FAILS to fix in final pass:
+  1) True Peak +0.9 dBTP (7.1 std -2.7) → alimiter 0.95→0.80, trim -2.5→-2.0, re-measure.
+  2) 4 silence hits (-45dB d=6): 66.1-72.5, 84.5-90.8, 153.0-159.2, 202.3-208.4. Real WAV durations vs my estimates caused gaps >6s. FIXED delays: N04 71400, N05 89800, N09 158600, N10 182600 (all arithmetic gaps ≤5.2s incl. 0.8s fade margin).
+  3) intro/outro framemd5 DIFFER (I re-encoded masters; gatekeeper requires bit-identical) → final assembly via 7.1 pattern: final-cmd-l2v31.sh, concat [intro,body,outro] as input 0, -map 0:v -c:v copy, audio via filter script.
+- Freeze OK: only >8s run is 192.5-208.4 = close card (exempt); junction runs ≤4.0s.
+- NEXT RUN: run final-cmd-l2v31.sh → QA (framemd5 masters identical, silence 0 hits, TP ≤-2.4) → Chrome playback evidence → rebuild pack-l2 v3.1 → push → send pack to parent in batches + consolidated report (disclose: tightened edit 194s vs 364s, DOM tag text blanking per ruling 2 route, PP-10 Updated-timestamp side effect).
