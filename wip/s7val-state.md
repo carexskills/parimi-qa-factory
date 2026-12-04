@@ -379,3 +379,11 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T2 re-filmed v3 (39.8s) to cover N02+N03 (needed ~38s): mkdir from ~, node v22.23.5, 3 masked exports (asterisks), ls empty folder. Replaces the 30.6s v1.
 - EDL written: wip/l4-media/edl-v30.md (body layout, absolute adelays, T4 internal map). T9/T9b windows to pin during segment build.
 - NEXT: build segments (per-segment mezzanine, -ss/-t INPUT-side on /usr/bin/ffmpeg 4.4.2; setsid nohup for anything >110s), concat body, measure WAV loudness, compute per-WAV gains to -17.0 LUFS, final mux per l2 build-v32/final-cmd pattern (intro -6.0dB, outro -5.3dB at 252800ms, atrim), QA (silence -35dB d=2 only title beat 4.2s + N09 predict hold; freeze no run >8s outside cards; loudness regions within 0.2 LU), pack like 7.3, disclose PP-8 timestamp bump.
+
+## 04:53 - 7.4 v3.0 BUILT, QA PASS, PACK DELIVERED
+- Final: ~/qa/film-l1/build/7.4-v3.0.mp4, sha256 9b9302a75fd57e81af7b0315fb7ef3c7923b2d9fcf4f56f292fa0c9d27da2716, 265.059s, 45,980,289 B, 7951 frames.
+- Body 238.637s (7159 frames) from 13 segments per wip/l4-media/build-v30/build-l4-body30.sh (frame-exact -frames:v cuts; s07 tpad clone 126f, s09 clone 31f).
+- Audio: wip/l4-media/build-v30/audio-filter-l4-v30.txt (N01 atrim 0.4, N02 atrim 0.3, N07 -0.5dB for TP, obd -5.0dB @252837). QA: silence only title beat 4.2s; -17.0 integrated, regions -16.9/-17.0/-16.9; TP -2.6; freeze worst 7.37s outside cards; masters 426/426 + 366/366; 2 neg-dts (same as 7.2).
+- Pack wip/l4-media/pack-l4/ sent to parent in 5 batches (parts 00-04, evidence, frames, shas, join.sh, narration.zip). Awaiting STAMPED PASS.
+- RIG NOTE: xfce4-screensaver blanked :99 mid-run (black x11grab); pkill -9 xfce4-screensaver fixed it. Do this before any future filming on this box.
+- NEXT: on PASS -> 7.5 (rebuild codex CLI at ~/qa/tools/codex first; Claude limit resets Dec 6 09:00; 7.6 must be filmed by Dec 7).
