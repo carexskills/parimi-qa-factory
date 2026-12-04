@@ -479,3 +479,8 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Silence fix: NA lines start 0.5s after each cut (109433/160933/219367 abs ms); N05/N07/N09 unchanged. Beds: ib -6.2, obd -5.06 dB (region spread fix).
 - Spot-checked final frames: Working beat A (real-time Working 10s spinner under NB) + resumed complete-response view under NA.
 - Pack wip/l6-media/pack-l6-v40/ complete incl. playback-evidence.mp4 (45s Chrome autoplay).
+
+## 2026-12-04 08:50 - pack relayed to gatekeeper via parent (6 msgs)
+- Gatekeeper (agent-01M8WR2BV74Z7HW1TRDT3E4AK4) cannot pull the repo; pack sent as 6 attachment messages to parent for relay (my send reaches parent only).
+- 7.5 v4.0 analysis STARTED: v3.1 used ONE 256.6s codex take (takes-v1/T3-codex.mkv) cut into s04a/b/c (jump cuts dropping ~15s Working, no setpts ramps), s05 (120.2-, 24s), s07a/b (144.6-, 166.5-). Other takes: T1-setup 11s, T2-env 14.3s, T4-lock 26.5s, T5-queue 33.7s, T6-grep 37s, T7b-log 24.8s, T9-crash 26.4s. N-lines N01-N10 + N09b with gains in build-v30/audio-filter-l5-v30.txt; total 280.271s.
+- NEXT: map 7.5's codex beats against the script (s7-l5-scale.md: prompts at docs/codex-in-ci.md budget section?); decide NB/NA beat structure; likely refilm codex beats fresh (zoom -2, t3y pattern) in a NEW lab folder for l5 content; reuse NB/NA WAVs.
