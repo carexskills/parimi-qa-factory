@@ -399,3 +399,9 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 ## 05:03 - 7.4 v3.0 STAMPED PASS (parent relay, sha 9b9302a7...2716)
 - Upload pending Sam's go-ahead (parent owns). 7.5 repo decision: factory-mini.yml goes to carexskills/parimi-qa-factory (parent confirmed default).
 - N01-N10 wording sent to parent for TTS. Filming after WAVs arrive.
+
+## 05:37 - box wiped again (3rd time); 7.5 T4 re-film pending
+- s7-wip re-cloned OK (HEAD 398cad1: T1,T2,T3,T6,T7,T7b takes + s7-scale snapshot pushed). T4 retakes lost (junk anyway). PAT restored via vault write-file.
+- LOST: ~/qa/.jira-env (scoped Jira token l4c minted 04:26 was never saved to vault; vault item "Jira API token (s7-filming)" has username only, no password). Need new token mint (step-up) or vault save before T4/T5 (lock.mjs and factory-mini secrets need JIRA_* values).
+- Also lost: node_modules/playwright (~/qa/film-l1), codex CLI + login, prof-jira/prof-github profiles, Xvfb/rig setup. Rig scripts are in wip/l5-scale/rig/.
+- T4 plan unchanged; keep only terminal + one Chrome during takes.
