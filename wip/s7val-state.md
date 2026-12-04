@@ -272,3 +272,10 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - alimiter GOTCHA: level defaults to 1 = auto-makeup gain (+1.94dB at limit 0.80). That caused -15.7 LUFS / +3.0 dBTP. FIX: level=0. New: trim -2.0dB + alimiter=limit=0.75:level=0. Next run: render audio-only wav, loudnorm it, adjust trim/limit once, then re-run final-cmd.
 - 1 silence hit left: 83.74-89.92 (N04 end 84.04 → N05 was 89.8 = 5.76+fade). FIXED: N05 delay now 89000 (gap 4.96).
 - NEXT RUN exact order: (1) render audio-only wav with filter graph → loudnorm → tune to ≈-17 LUFS / ≤-2.6 dBTP; (2) final-cmd-l2v31.sh; (3) full QA incl. CORRECT framemd5 (field-only, count-aligned), silence (expect 0), freeze; (4) Chrome playback evidence re-film; (5) rebuild pack-l2 as v3.1 (split ~9.7MB parts, join.sh, shas, manifest w/ 3 disclosures); (6) push; (7) send pack in batches + report.
+
+## 01:45 — 7.2 v3.1 FINAL + QA ALL GREEN + pack assembled
+- Final 7.2-v3.1.mp4 (39,584,876 B, 220.696s) via final-cmd-l2v31.sh: concat-copy masters + h264_metadata bt709 bsf + Variant A audio (introbed -6.2dB at source, trim -0.5dB, NO limiter — alimiter level=1 auto-makeup was the TP killer; limiter overshoot caused +2.9dB AAC TP).
+- QA ALL PASS: bt709 tv tags ✓, format start 0.000 (stream 0.021; stamped 7.1 0.043) ✓, neg-DTS 2 ✓, -17.5 LUFS / -2.4 dBTP ✓, silence 0 hits ✓, black none ✓, freeze worst 6.7s outside cards (close card 16.0s exempt) ✓, framemd5 intro 426/426 + outro 366/366 IDENTICAL ✓ (framemd5 needs -map 0:v — audio frames were the "1092 frames" red herring).
+- Playback evidence: Chrome autoplay, t=35.96 unpaused, tab audio indicator ✓ (pack-l2-v31/playback-evidence.mp4).
+- Pack pack-l2-v31/ assembled: 5 parts (4×9.5MB + 1.58MB), join.sh, shas, ffprobe, framemd5×3, freeze, qa-frames.zip, narration.zip, manifest.md with ruling-2 disclosure (text-node blanking) + Updated-timestamp side effect.
+- NEXT: send pack to parent in batches (parts one per message), then 7.3 rebuild.
