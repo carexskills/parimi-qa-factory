@@ -1,0 +1,5 @@
+# MP7 Walkthrough prep (filming BLOCKED on OpenAI credits; parent asking Sam)
+Script: course-materials/s7-factory/mp7-walk.md (N01-N09, v2.0, one real run on PP-8). Cards built: cards/title.png, pause.png, close.png (navy/gold).
+Before filming (needs restore after 5th box wipe 07:01): Jira token re-mint (wip/l4-media/rig/jira-token2.mjs, step-up code from Agent Mail), codex NOT needed, gh auth via PAT in vault, rig (Xvfb :99, xfwm4, rig scripts in wip/l5-scale/rig + wip/l6-media/takes-v3/*.sh), Chrome identity relabel (sbparimi->Factory Bot), PP-8 clean state (Ready for testing, labels only parimipractice + sign-in; remove agent-done/agent-failed), quota headroom.
+Takes plan: T1 PP-8 ticket before; T2 terminal dispatch twice; T3 gh run list (1 in progress, 1 queued); T4 intake log + ticket agent-running; T5 agent job log (plan then specs); [pause card]; T6 PR in parimi-qa-factory; T7 ticket write-back; T8 PR review comment typed + merge; close card.
+Narration needs a parent TTS pass after script finalisation (N01-N09 as in mp7-walk.md). Cancel the queued second run after the first ends. Mask tokens/emails.
