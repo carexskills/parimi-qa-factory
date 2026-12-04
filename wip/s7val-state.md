@@ -387,3 +387,11 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Pack wip/l4-media/pack-l4/ sent to parent in 5 batches (parts 00-04, evidence, frames, shas, join.sh, narration.zip). Awaiting STAMPED PASS.
 - RIG NOTE: xfce4-screensaver blanked :99 mid-run (black x11grab); pkill -9 xfce4-screensaver fixed it. Do this before any future filming on this box.
 - NEXT: on PASS -> 7.5 (rebuild codex CLI at ~/qa/tools/codex first; Claude limit resets Dec 6 09:00; 7.6 must be filmed by Dec 7).
+
+## 05:03 - codex CLI restored + 7.5 v3.0 script drafted
+- codex CLI 0.173.0 reinstalled at ~/qa/tools/codex (npm i @openai/codex@0.173.0), CODEX_HOME=~/qa/codex-home.
+- Login: `codex login --device-auth` (local Chrome hit Cloudflare turnstile on auth.openai.com - use device flow, not localhost OAuth). Code entered on auth.openai.com/codex/device via cloud browser config-h (saved reachparimi session; config-b's saved session is careerboostzf - wrong account). auth.json local-only; on box wipe redo device-auth (~3 min).
+- NOTE for filming: codex-home config.toml was wiped; 7.4 TUI footer showed "GPT-6.2-Sol default". Check model at 7.5 filming; set config.toml model if default differs.
+- 7.5 v3.0 script + PROMPT-A (lock.mjs) + PROMPT-B (factory-mini.yml) at wip/l5-scale/. Scope per v2 (4 bounds + budget + quota run 46315373074); keepalive beat trimmed. Open decision: factory-mini.yml repo home (course repo vs mirror) - asked parent.
+- ChatGPT (Skills In Action) vault sandbox write NOT allowed yet (approval link sent to parent); not needed - reachparimi session worked.
+- STILL AWAITING: 7.4 v3.0 STAMPED PASS (pack delivered 04:53).
