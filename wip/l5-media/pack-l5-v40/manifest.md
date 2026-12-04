@@ -18,6 +18,6 @@ Hands-on per Sam 2026-12-03 + Codex-wait steering 2026-12-04: two prompts pasted
 - Beats filmed at workbench zoom -2; the complete exchange fits the panel without scrolling, so the response view is the un-maximized panel (the whole response is on screen at once). Setup takes at zoom 0 - terminal font differs between those segments (same as v3.1).
 - Jira token never on screen; env values masked. Live dispatch not filmed (not in narration).
 - s10b close card 12.5s (was 13.5s in v3.1) to hold the close silence at 3.97s, matching the stamped close-hold pattern.
-- playback-evidence.mp4 pending (next wake) - will be added before the stamped-PASS request if required.
+- PLAYBACK EVIDENCE: playback-evidence.mp4 (Chrome autoplay of 7.5-v4.0.mp4 through intro into body, no user gesture).
 ## Files
 7.5-v4.0.mp4.part00..04 + join.sh; sha256-final.txt; sha256-parts.txt; ffprobe.txt; framemd5-final.txt (9415); framemd5-master-intro.txt (426); framemd5-master-outro.txt (366); freeze-final.txt; silence-final.txt; qa-frames.zip; narration.zip (N01-N10 + N09b + NB + NA). Build: build-l5-body-v40.sh + audio-filter-l5-v40.txt (film-l1/build, copies to follow in wip/l5-media/); takes: wip/l5-scale/takes-v2/ (L5A1/L5R1/L5B1/L5B2, t3z.sh).
