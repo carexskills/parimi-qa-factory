@@ -412,3 +412,7 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - NEXT: EDL v3.0 for 7.5 (trim T3 auth-popup tail), build per l4-media/build-v30 template, QA, pack. Need narration WAV positions vs takes.
 
 ## 06:07 - 7.5 EDL draft written (wip/l5-scale/edl-v30.md). NEXT: pin T3/T6/T7 cut points (view frames), write build-l5-body30.sh from l4 template, build body, mix audio (audio-filter template), QA, pack.
+
+## 06:14 - 7.5 v3.0 BUILT (wip/l5-media/build-v30/7.5-v3.0.mp4; sha256 dfb6aa88...a7c0, 280.293s, 8408 frames, 42MB). QA so far: loudness whole -16.99 / intro -16.98 / body -16.99 / outro -17.00 LUFS (loudnorm), TP -2.49 (limit -2.4), no limiter; silence d=2 @-35dB: only title beat 4.20s (14.20-18.40) + predict hold 5.59s (226.65-232.24); freeze n=-80dB d=3: no run >8s outside cards (256.6 11.5s is inside close card); h264 yuv420p tv bt709 30fps. Audio filter shifted N03 -0.2s, N05 -0.2s vs arithmetic (to keep gaps <2s).
+- Body: jump cuts inside codex Working beats (S4 three pieces, S7 two pieces) to avoid >8s static; S9 = T7-quota 0.5-19.5 + T7b 0.5-8.3 (PROVISIONAL, T7b piece overlaps S8b start).
+- NEXT: visual spot-check frames at each segment boundary, negative-dts count, per-frame md5 pack, manifest per wip/l2-media/pack-l2/manifest.md, then report pack to parent for gatekeeper. Do NOT upload.

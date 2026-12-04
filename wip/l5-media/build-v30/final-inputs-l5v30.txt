@@ -1,0 +1,3 @@
+file '/home/sandbox/qa/film-l1/brand/SIA_intro_new.mp4'
+file '/home/sandbox/qa/film-l1/build/body-l5-v30.mp4'
+file '/home/sandbox/qa/film-l1/brand/SIA_outro_new.mp4'
