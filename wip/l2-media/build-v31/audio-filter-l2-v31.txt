@@ -2,7 +2,7 @@
 [2:a]volume=-1.7dB,adelay=40400|40400[n02];
 [3:a]volume=-1.7dB,adelay=54800|54800[n03];
 [4:a]volume=-0.9dB,adelay=71400|71400[n04];
-[5:a]volume=-1.3dB,adelay=89800|89800[n05];
+[5:a]volume=-1.3dB,adelay=89000|89000[n05];
 [6:a]volume=-0.1dB,adelay=100600|100600[n06];
 [7:a]volume=-1.1dB,adelay=123200|123200[n07];
 [8:a]volume=-0.4dB,adelay=139200|139200[n08];
@@ -11,4 +11,4 @@
 [11:a]anull[ib];
 [n01][n02][n03][n04][n05][n06][n07][n08][n09][n10][ib]amix=inputs=11:normalize=0,volume=-2.0dB[prebed];
 [12:a]volume=-5.3dB,adelay=208400|208400[obd];
-[prebed][obd]amix=inputs=2:normalize=0,atrim=0:220.6,alimiter=limit=0.80[aout]
+[prebed][obd]amix=inputs=2:normalize=0,atrim=0:220.6,alimiter=limit=0.75:level=0[aout]

@@ -265,3 +265,10 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
   3) intro/outro framemd5 DIFFER (I re-encoded masters; gatekeeper requires bit-identical) → final assembly via 7.1 pattern: final-cmd-l2v31.sh, concat [intro,body,outro] as input 0, -map 0:v -c:v copy, audio via filter script.
 - Freeze OK: only >8s run is 192.5-208.4 = close card (exempt); junction runs ≤4.0s.
 - NEXT RUN: run final-cmd-l2v31.sh → QA (framemd5 masters identical, silence 0 hits, TP ≤-2.4) → Chrome playback evidence → rebuild pack-l2 v3.1 → push → send pack to parent in batches + consolidated report (disclose: tightened edit 194s vs 364s, DOM tag text blanking per ruling 2 route, PP-10 Updated-timestamp side effect).
+
+## 01:24 — final assembly v1: 2 remaining audio fails + verification-method fixes
+- final-cmd-l2v31.sh RAN (concat-copy pattern): 7.2-v3.1.mp4 39.6MB.
+- framemd5 verification method was flawed: compared full lines (pts differ after concat) and -sseof tails (keyframe misalignment). CORRECT METHOD next run: compare md5 field ($6) only, count-aligned (first 366 intro frames; outro = final's frames 14.2+194.2=208.4s..end vs full master outro by frame count).
+- alimiter GOTCHA: level defaults to 1 = auto-makeup gain (+1.94dB at limit 0.80). That caused -15.7 LUFS / +3.0 dBTP. FIX: level=0. New: trim -2.0dB + alimiter=limit=0.75:level=0. Next run: render audio-only wav, loudnorm it, adjust trim/limit once, then re-run final-cmd.
+- 1 silence hit left: 83.74-89.92 (N04 end 84.04 → N05 was 89.8 = 5.76+fade). FIXED: N05 delay now 89000 (gap 4.96).
+- NEXT RUN exact order: (1) render audio-only wav with filter graph → loudnorm → tune to ≈-17 LUFS / ≤-2.6 dBTP; (2) final-cmd-l2v31.sh; (3) full QA incl. CORRECT framemd5 (field-only, count-aligned), silence (expect 0), freeze; (4) Chrome playback evidence re-film; (5) rebuild pack-l2 as v3.1 (split ~9.7MB parts, join.sh, shas, manifest w/ 3 disclosures); (6) push; (7) send pack in batches + report.
