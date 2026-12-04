@@ -287,3 +287,10 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - "Five prompts" confirmed: A=N03, B=N05, C=N07, D=N08, E=N09.
 - Pack pack-l2-v32/ assembled. NEXT: send pack to parent in batches. Then 7.3 filming (WAVs staged+verified in build/audio/l3/).
 - LESSON: framemd5 needs -map 0:v (audio frames pollute). alimiter level=1 default = auto-makeup gain (kills TP); avoid limiters entirely.
+
+## 02:05 — 7.3 prep: facts verified + cards staged + WAVs verified
+- 7.3 v3.2 pack SENT to parent (8 messages). Awaiting verdict.
+- 7.3 facts re-verified LIVE (2026-12-04): PR #3 merged 2026-12-02, 55 files, Gitleaks check success; factory.yml line 61 branch step, 605-620 PR step (617 gh pr create, 611-612 healed-tests); ci.yml gitleaks 8.30.1 sha256 551f6fc8...70eb, fetch-depth 0, `gitleaks git --redact --verbose .`; my-rules.md line 10 "Nothing merges unless the gate is green...".
+- 7.3 narration N01-N09 staged in build/audio/l3/ + ALL 9 STT-verified (match wording; durations 16.8-33.4s, total 183.7s).
+- Cards verified vs v3.0 + copied to build/cards-l3/ (title, close "Build the gate. Plant the key. Watch it catch.", rule "An agent is a junior teammate with perfect recall.").
+- NEXT: film 7.3 takes: T1 GitHub logged-out PR #3 preview tour (S1, N01 ~19s + coverage), T2 factory.yml branch+PR steps (S2, N02+N03 ~48s), T3 ci.yml gitleaks (S3, N04 ~24.6s), T4 setup terminal (S4, N05 ~21s), T5 codex prompt->ci.yml build (S5, N06 ~16.8s), T6 plant+catch terminal (S6, N07 ~33.4s), T7 close: PR merge box + my-rules.md + rule card (S7+S8, N08+N09 ~41s). Speech total 183.7s -> body ~205s with 1s gaps. Remember -35dB d=2 silence standard from the 7.2 v3.2 ruling: plan gaps <=1.1s arithmetic; title beat <=4.3s; loudness -17.0 with per-region branches.
