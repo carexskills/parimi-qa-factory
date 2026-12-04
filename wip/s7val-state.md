@@ -322,3 +322,11 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - S7 GitHub close-up: REUSE T1b windows (merged box + checks) - no separate take needed.
 - RIG LESSON: child processes launched with & die when the bash call returns; setsid nohup survives. Launch window + ALL xdotool driving in ONE bash call, or setsid the window process.
 - EDL NEXT: freeze maps exist for T1b (state 02:10), T2 (max 6.1s), T5b (<=6.1s); need maps for T3 (static), T4c, T5-codex, T6c, T7. Then window selection per N01-N09 (total 183.7s speech, body ~205s, gaps <=1.1s), build/QA/pack per v3.2 standards.
+
+## 02:27 — 7.3 freeze maps (d=2, runs >4s)
+- T4c-setup 22.3s: 0-4.1 only (launch). Body fully active.
+- T5-codex 151.2s: 0-5.3, 6.4-14.1, 14.1-37.5 (23.4: prompt scroll+select static), 37.8-41.9, 56.2-72.0 (15.8: TUI boot/paste), 80.7-85. Codex work + write ~90-130 (active).
+- T6c-plant 80.3s: 3.2-7.4, 12.4-24.3 (11.9: curl download), 58.7-66.6 (8.0), 71.5-79.7 (8.2: scan dwells). Ramp 2x on waits.
+- T7-rules 43.7s: 9.6-13.8, 13.8-26.3 (12.5: selection dwell), 30.5-35.5. Selection changes at ~26-30 + ~36-42 active.
+- T3-ci ~40s: whole take one static screen - ramp 1.2-1.5x everywhere.
+- EDL window plan (targets): S1=N01 19.0s from T1b; S2=N02 17.3+N03 30.6 from T2; S3=N04 24.6 from T3; S4=N05 21.1 from T4c (only 22.3s take - use nearly whole, 1.0x); S5=N06 16.8 from T5 (prompt scroll + paste + codex work windows + T5b review); S6=N07 33.4 from T6c (sha OK + plant + RED + reset + GREEN); S7=N08 21.6 from T1b reuse (merged box + checks) + T7; S8=N09 19.5: rule card ~8s + close card ~10s (cards in build). Body target ~205s, gaps <=1.1s arithmetic.
