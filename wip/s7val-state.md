@@ -305,3 +305,9 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T2-factory.mkv (github-factory.mjs): factory.yml #L61 (branch step) then #L600 (Report pass: BODY heredoc 607-616, gh pr create 617, healed lines 611-612, jira-writeback 631). Frames verified, no identity (code-only page). Freeze max 6.1s (d=2) - ramps in EDL.
 - T3-ci.mkv (github-ci.mjs): ci.yml fits one screen (34 lines): gitleaks job, GITLEAKS_VERSION 8.30.1 (L22), GITLEAKS_SHA256 (L23), sha256sum -c (L27), gitleaks git --redact (L33-34). Commit banner relabeled to Factory Bot. Verified frames /tmp/l3t3-12.png + -32.png identical (page fits viewport - whole take is one static view, ramp 1.2-1.5x in EDL to keep freeze under limit).
 - NEXT RUN: T4 (setup terminal S4/N05), T5 (codex prompt -> ci.yml S5/N06), T6 (plant+catch gitleaks terminal S6/N07), T7 (close: PR merge box + my-rules + rule card S7+S8/N08+N09). Then EDL/build/QA/pack to v3.2 standards.
+
+## 02:15 — 7.3 T4 filmed (T4c-setup.mkv)
+- Terminal rig: pkill xfce4-terminal first (old windows reuse the running process and inherit the rig cwd), rcfile /tmp/l3rc sets PS1="\W $ " + cd /home/sandbox, launch with --command 'bash --rcfile /tmp/l3rc -i'. Commands typed via xdotool --delay 110.
+- T4/T4b REJECTED+DELETED: wrong cwd (inherited s7-ladder, mkdir permission denied) and stale PS1 showing s7-ladder. T4c clean: ~ $ -> mkdir s7-review && cd, git init -b main (/home/sandbox/s7-review/.git), git checkout -b factory/pp-1. No identity ("sandbox" username is generic).
+- Takes done: T1b (S1), T2 (S2), T3 (S3), T4c (S4). Remaining: T5 (S5 codex prompt->ci.yml, ~55s), T6 (S6 plant+catch, ~50s), T7 (S7+S8 close ~42s).
+- REUSE for T5/T6: same terminal in ~/s7-review on branch factory/pp-1 (do not rm -rf ~/s7-review; it now holds the init'ed repo). T6 needs gitleaks tarball curl + sha256 + plant leak.txt + scan RED + reset + scan GREEN.
