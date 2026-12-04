@@ -24,8 +24,8 @@ cut s07 T3D-row3 3.8 423 ',setpts=1.6*PTS'
 cut s08a T3C 9.0 300
 cut s08b T3C 30.0 150 ',setpts=0.5*PTS'
 cut s08c T3C 48.0 351
-card s09a rule 630
-card s09b close 300
+card s09a rule 600
+card s09b close 105
 rm -f seg-l6/list.txt
 for f in s00 s01a s01b s02 s03 s04a s04b s04c s05 s06a s06b s07 s08a s08b s08c s09a s09b; do echo "file '$B/seg-l6/$f.mp4'" >> seg-l6/list.txt; done
 /usr/bin/ffmpeg -nostdin -y -f concat -safe 0 -i seg-l6/list.txt -c:v copy body-l6-v30.mp4 -v error

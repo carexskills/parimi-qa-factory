@@ -8,6 +8,6 @@
 [8:a]volume=-0.96dB,adelay=147700|147700[n08];
 [9:a]volume=-2.23dB,adelay=174400|174400[n09];
 [10:a]volume=-6.0dB[ib];
-[11:a]volume=-5.26dB,adelay=205400|205400[obd];
+[11:a]volume=-5.26dB,adelay=197900|197900[obd];
 [n01][n02][n03][n04][n05][n06][n07][n08][n09]amix=inputs=9:normalize=0[narr];
-[narr][ib][obd]amix=inputs=3:normalize=0,atrim=0:217.571[aout]
+[narr][ib][obd]amix=inputs=3:normalize=0,atrim=0:210.071[aout]
