@@ -311,3 +311,6 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T4/T4b REJECTED+DELETED: wrong cwd (inherited s7-ladder, mkdir permission denied) and stale PS1 showing s7-ladder. T4c clean: ~ $ -> mkdir s7-review && cd, git init -b main (/home/sandbox/s7-review/.git), git checkout -b factory/pp-1. No identity ("sandbox" username is generic).
 - Takes done: T1b (S1), T2 (S2), T3 (S3), T4c (S4). Remaining: T5 (S5 codex prompt->ci.yml, ~55s), T6 (S6 plant+catch, ~50s), T7 (S7+S8 close ~42s).
 - REUSE for T5/T6: same terminal in ~/s7-review on branch factory/pp-1 (do not rm -rf ~/s7-review; it now holds the init'ed repo). T6 needs gitleaks tarball curl + sha256 + plant leak.txt + scan RED + reset + scan GREEN.
+
+## 02:14 — 7.2 v3.2 STAMPED PASS (parent relay, sha ce49eb03...)
+- No re-export. Parent asked Sam for upload go-ahead. 7.2 DONE pending Sam's confirm. Focus: 7.3 filming (T5 next).
