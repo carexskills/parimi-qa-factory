@@ -424,3 +424,5 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Freeze map of T9: static 0-8.3 (tab1, too long: cut to <=7.5s), 11.5-15.1, 20.0-23.0. NEXT: v3.1 build = copy build-l5-body30.sh, replace s09a/s09b with T9 pieces (S9 805f = 26.83s: T9 ss0.3 for ~7.4s on run page, terminal piece ss ~8.3-15 incl typing, Jira piece ss ~17-26), re-run final-cmd (audio unchanged), QA again, re-pack as 7.5-v3.1, plus playback-evidence capture (Chrome autoplay of intro in body, 45s, with tab audio indicator, like pack-l4/playback-evidence.mp4).
 - 06:28 v3.1 pack built wip/l5-media/pack-l5-v31 (sha 7f1c85eb...), playback evidence recorded. Next: deliver, cleanup PP-16, 7.6.
 - 06:31 7.6 v3.0 script+prompts+narration N01-N09 (STT ok) pushed. Next: film T1-T5.
+- 06:33 codex 0.173.0 re-restored (~/qa/tools/codex, CODEX_HOME=~/qa/codex-home, reachparimi login via config-h device flow). 7.6 filming next.
+- 06:38 7.6 takes T1,T2,T3A/B/C filmed (VS Code+codex, files verified) in wip/l6-media/takes-v3. Next T4 run preflight, T5 dispatch drift, build.
