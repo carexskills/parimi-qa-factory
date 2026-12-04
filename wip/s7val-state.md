@@ -336,3 +336,9 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - Frame checks: T5 @18 VS Code still launching, @66 TUI pre-paste, @100 "Created ci.yml"; T2 @27 still L61, @50 L600 zone settled. Timelines confirmed for windows.
 - EDL v1: 23 windows, body ~218.8s, all output freeze runs <=7.7s outside cards, gaps <=1.1 arithmetic. S1/S7 share T1b ranges at different speeds.
 - NEXT RUN: build segments (per-segment mezzanine + stream-copy concat, 2GB RAM), mix audio (region-separated gains, NO limiter, -17.0 LUFS per region), assemble with masters (-c:v copy + h264_metadata bt709), full QA (-35dB d=2 silence; framemd5 -map 0:v; TP <=-2.4; format start 0.000), Chrome playback evidence (repoint playback-evidence.mjs), pack-l3, push, send pack in batches.
+
+## 02:42 - 7.3 v3.1 pack DELIVERED to parent
+- Final 7.3-v3.1.mp4 42,964,628 B 244.79s sha ded2cf41fe1cc333970c78fbfbdf9cb0ec30ef76bc92daba21bf24a67a3fa3c3.
+- Pack sent in 6 batches: parts 1-5 + join.sh + SHA256SUMS + manifest + qa-frames.zip + playback-evidence.mkv (Chrome t=35.94 unpaused) + narration.zip + ffprobe/framemd5x3/silence/freeze/blackdetect/loudness-measure.
+- QA all green per v3.1/v3.2 gatekeeper rulings: -17.0 LUFS all regions, TP -3.1; silence only title beat 4.179s + exempt close hold; freeze only exempt close card >8s; framemd5 intro/outro bit-identical; blackdetect disclosed (intro fade + 2 dark terminal scenes).
+- Awaiting gatekeeper verdict. Next: 7.4 prep.
