@@ -1,0 +1,50 @@
+frame=  146 fps=0.0 q=-0.0 size=N/A time=00:00:04.90 bitrate=N/A speed= 9.8x elapsed=0:00:00.50    frame=  328 fps=328 q=-0.0 size=N/A time=00:00:10.96 bitrate=N/A speed=  11x elapsed=0:00:01.00    frame=  762 fps=508 q=-0.0 size=N/A time=00:00:25.43 bitrate=N/A speed=  17x elapsed=0:00:01.50    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 29.687695
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4.333333
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 38.787695
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 6.9
+frame= 1517 fps=758 q=-0.0 size=N/A time=00:00:50.60 bitrate=N/A speed=25.3x elapsed=0:00:02.00    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 56.388021
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 5.366992
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 71.755013
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4
+frame= 2284 fps=913 q=-0.0 size=N/A time=00:01:16.16 bitrate=N/A speed=30.5x elapsed=0:00:02.50    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 82.655339
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 6.4
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 93.889388
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 3.966667
+frame= 3011 fps=1003 q=-0.0 size=N/A time=00:01:40.40 bitrate=N/A speed=33.5x elapsed=0:00:03.00    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 99.856055
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 5.7
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 107.556055
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 111.556055
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 5.833333
+frame= 3704 fps=1058 q=-0.0 size=N/A time=00:02:03.50 bitrate=N/A speed=35.3x elapsed=0:00:03.50    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 121.556055
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 6
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 137.223372
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4.1
+frame= 4392 fps=1098 q=-0.0 size=N/A time=00:02:26.43 bitrate=N/A speed=36.6x elapsed=0:00:04.00    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 146.090039
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 163.991016
+frame= 5014 fps=1114 q=-0.0 size=N/A time=00:02:47.16 bitrate=N/A speed=37.1x elapsed=0:00:04.50    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 3.333333
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 167.991016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 6
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 178.191016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4.133333
+frame= 5611 fps=1122 q=-0.0 size=N/A time=00:03:07.06 bitrate=N/A speed=37.4x elapsed=0:00:05.00    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 186.991016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 3.666667
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 194.991016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 198.991016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 3
+frame= 6247 fps=1136 q=-0.0 size=N/A time=00:03:28.26 bitrate=N/A speed=37.9x elapsed=0:00:05.50    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 206.991016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 5.766667
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 214.991016
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 4
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 221.758008
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 5.7
+frame= 6880 fps=1146 q=-0.0 size=N/A time=00:03:49.36 bitrate=N/A speed=38.2x elapsed=0:00:06.00    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 230.658008
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 3.466667
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 243.058008
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 3.534049
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 248.592057
+frame= 7625 fps=1173 q=-0.0 size=N/A time=00:04:14.20 bitrate=N/A speed=39.1x elapsed=0:00:06.50    [Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 6
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_start: 256.592057
+[Parsed_freezedetect_0 @ 0x7f8f84001c00] lavfi.freezedetect.freeze_duration: 11.500977
