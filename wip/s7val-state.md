@@ -410,3 +410,5 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 
 ## 06:03 - 7.5 ALL TAKES DONE (T1-T7b). T5-queue.mkv (33.7s: 2 dispatches, guest Actions page shows run #1 In progress + #2 Pending, actor Factory Bot). Repo secret JIRA_API_TOKEN created (gh secret set works with PAT); existing JIRA_BASE_URL/JIRA_EMAIL secrets worked: run #1 lock step success, unlock success, PP-16 labels [] after. Run #2 cancelled. lock.mjs + factory-mini.yml committed to carexskills/parimi-qa-factory main (be4e35b). PP-16 clean. Course-materials s7-l5-scale.md may need no change.
 - NEXT: EDL v3.0 for 7.5 (trim T3 auth-popup tail), build per l4-media/build-v30 template, QA, pack. Need narration WAV positions vs takes.
+
+## 06:07 - 7.5 EDL draft written (wip/l5-scale/edl-v30.md). NEXT: pin T3/T6/T7 cut points (view frames), write build-l5-body30.sh from l4 template, build body, mix audio (audio-filter template), QA, pack.
