@@ -356,3 +356,11 @@ Ruling 2: Jira patch only for transient tag, no glitch look. Better: crop, or re
 - T9-factory-report.mkv 78.1s (factory.yml L564 report job + L632 write-back calls + run 46582684672 summary) + T9b-artifacts.mkv 42.1s (artifacts panel: agent-evidence 242KB, intake, run-manifest 535B, predict dwell).
 - T4-T5-T8-codex-session.mkv 206.2s: codex TUI in ~/s7-reports (pre-trusted), PROMPT-A pasted -> writeback.mjs (77 lines, receipts, ADF) + comment.txt in 30s; selection-drag review; PROMPT-B -> report.yml in 15s (codex turned <TICKET> into a workflow_dispatch input - better; narration still matches). Built files in wip/l4-reports/build-v3/.
 - NEXT: (1) create fresh Jira API token off-camera (id.atlassian.com in prof-jira, vault login) + write ~/qa/.jira-env (chmod 600, NEVER push); (2) create fresh lesson ticket PP-x (no intake labels); (3) film T6-run-comment + T7-run-label (terminal with rcfile sourcing .jira-env silently; run comment+label against PP-x; Jira refresh in prof-jira browser); (4) cards (title/rule/close); (5) EDL + build + QA + pack like 7.3.
+
+## 04:05 - Jira token rotation + fresh ticket PP-15
+- id.atlassian.com step-up verified via Agent Mail code (skillsinaction@mail.instinct.com). Old 's7-filming' token value unrecoverable (write-only vault), so created NEW classic token 's7-filming-l4b' (7-day expiry) off-camera in prof-jira; value written to ~/qa/.jira-env (chmod 600, NEVER commit/push, never on screen). /rest/api/3/myself = 200 from shell.
+- First extraction truncated the token (regex cut at a non-[A-Za-z0-9_-] char; full length 192) - lesson: extract the full input value, and cut env lines with sed, not awk -F= (token contains '=').
+- Revoked the interrupted 's7-filming-l4' attempt. OLD 's7-filming' (Dec 2) token NOT yet revoked - do next run.
+- Vault entry 'Jira API token (s7-filming)' CANNOT hold the new token: vault passwords cap at 128 chars, token is 192. Entry is stale; clear its password after old token is revoked. Rig env file is the only working copy.
+- Fresh lesson ticket PP-15 created via API ("S7-L4 filming: report write-back practice ticket", Task, no labels).
+- NEXT: film T6-run-comment + T7-run-label against PP-15 (terminal rcfile sources ~/qa/.jira-env silently; run writeback.mjs comment/label; refresh PP-15 in prof-jira Chrome), then revoke old token, cards, EDL, build, QA, pack.
